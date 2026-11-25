@@ -547,6 +547,78 @@ static void R_StudioGenerateNormals( void )
 R_StudioSubmitMeshToRemix
 ====================
 */
+/*
+ * Animated meshes: an entity's mesh keeps its topology from frame to frame, so once registered
+ * it is refreshed with its new positions, normals and texture coordinates alone
+ * (remixapi_UpdateMeshVerticesEXT): the runtime refits it in place. A mesh whose counts or
+ * material change is registered again
+ */
+#define STUDIO_MESH_CACHE 4096
+typedef struct
+{
+	uint64_t                hash;
+	remixapi_MeshHandle     mesh;
+	uint32_t                vertCount, indexCount;
+	remixapi_MaterialHandle material;
+} studio_mesh_entry_t;
+static studio_mesh_entry_t s_studioMeshes[STUDIO_MESH_CACHE];
+static float s_updatePositions[MAX_STUDIO_SCRATCH_VERTS * 3];
+static float s_updateNormals[MAX_STUDIO_SCRATCH_VERTS * 3];
+static float s_updateTexcoords[MAX_STUDIO_SCRATCH_VERTS * 2];
+
+static studio_mesh_entry_t *R_StudioMeshSlot( uint64_t hash )
+{
+	return &s_studioMeshes[( hash ^ ( hash >> 29 )) & ( STUDIO_MESH_CACHE - 1 )];
+}
+
+void R_StudioClearMeshCache( void )
+{
+	memset( s_studioMeshes, 0, sizeof( s_studioMeshes ));
+}
+
+static void R_StudioRememberMesh( uint64_t hash, remixapi_MeshHandle mesh, uint32_t vertCount, uint32_t indexCount, remixapi_MaterialHandle material )
+{
+	studio_mesh_entry_t *e = R_StudioMeshSlot( hash );
+	e->hash       = hash;
+	e->mesh       = mesh;
+	e->vertCount  = vertCount;
+	e->indexCount = indexCount;
+	e->material   = material;
+}
+
+// The registered mesh, refreshed with this frame's vertices, or NULL to register it again
+static remixapi_MeshHandle R_StudioUpdateMesh( uint64_t hash, uint32_t vertCount, uint32_t indexCount, remixapi_MaterialHandle material )
+{
+	if( !g_remixExt.UpdateMeshVertices || vertCount > MAX_STUDIO_SCRATCH_VERTS )
+		return NULL;
+
+	studio_mesh_entry_t *e = R_StudioMeshSlot( hash );
+	if( e->hash != hash || !e->mesh || e->vertCount != vertCount || e->indexCount != indexCount || e->material != material )
+		return NULL;
+
+	for( uint32_t i = 0; i < vertCount; i++ )
+	{
+		const remixapi_HardcodedVertex *v = &g_scratchVerts[i];
+		VectorCopy( v->position, &s_updatePositions[i * 3] );
+		VectorCopy( v->normal, &s_updateNormals[i * 3] );
+		s_updateTexcoords[i * 2 + 0] = v->texcoord[0];
+		s_updateTexcoords[i * 2 + 1] = v->texcoord[1];
+	}
+
+	remixapi_MeshVerticesEXT update;
+	update.surface     = 0;
+	update.vertexCount = vertCount;
+	update.positions   = s_updatePositions;
+	update.normals     = s_updateNormals;
+	update.texcoords   = s_updateTexcoords;
+	if( g_remixExt.UpdateMeshVertices( e->mesh, 1, &update ) != REMIXAPI_ERROR_CODE_SUCCESS )
+	{
+		e->hash = 0; // gone (a new level, a freed mesh): registered again
+		return NULL;
+	}
+	return e->mesh;
+}
+
 static void R_StudioSubmitMeshToRemix( int bodypartIdx, int submodelIdx, int meshIdx, mstudiomesh_t *pmesh, mstudiotexture_t *ptexture )
 {
 	const qboolean isViewModel = ( RI.currententity == tr.viewent );
@@ -701,9 +773,13 @@ static void R_StudioSubmitMeshToRemix( int bodypartIdx, int submodelIdx, int mes
 	meshInfo.surfaces_values = &surface;
 	meshInfo.surfaces_count  = 1;
 
-	remixapi_MeshHandle meshHandle = NULL;
-	if( !g_remix.CreateMeshBatched || g_remix.CreateMeshBatched( &meshInfo, &meshHandle ) != REMIXAPI_ERROR_CODE_SUCCESS )
-		return;
+	remixapi_MeshHandle meshHandle = R_StudioUpdateMesh( geomHash, vertCount, indexCount, surface.material );
+	if( !meshHandle )
+	{
+		if( !g_remix.CreateMeshBatched || g_remix.CreateMeshBatched( &meshInfo, &meshHandle ) != REMIXAPI_ERROR_CODE_SUCCESS )
+			return;
+		R_StudioRememberMesh( geomHash, meshHandle, vertCount, indexCount, surface.material );
+	}
 
 	// Configure Instance Category Flags
 	remixapi_InstanceCategoryFlags categoryFlags = REMIXAPI_INSTANCE_CATEGORY_BIT_SMOOTH_NORMALS;
@@ -1336,6 +1412,7 @@ R_StudioNewMap
 */
 void R_StudioNewMap( void )
 {
+	R_StudioClearMeshCache();
 	for( int i = 0; i < MAX_CLIENTS; i++ )
 	{
 		memset( &g_studio.player_models[i], 0, sizeof( g_studio.player_models[i] ) );

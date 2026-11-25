@@ -62,12 +62,13 @@ static int     gDecalCount;
 
 // Meshes of the models' decals, rebuilt when any decal changes
 #define MAX_DECAL_MESHES 256
+// Two meshes a model: decals drawn alpha over, and wet paint (blood) that multiplies
 typedef struct
 {
 	const model_t      *model;
-	remixapi_MeshHandle mesh;
+	remixapi_MeshHandle mesh[2];
 	uint32_t            generation;
-	uint64_t            hash;
+	uint64_t            hash[2];
 } decal_mesh_t;
 
 static decal_mesh_t s_decalMeshes[MAX_DECAL_MESHES];
@@ -832,9 +833,12 @@ void R_ClearAllDecals( qboolean includePermanent )
 
 static void R_Decals_DestroyMesh( decal_mesh_t *m )
 {
-	if( m->mesh && g_remix.DestroyMesh )
-		g_remix.DestroyMesh( m->mesh );
-	m->mesh = NULL;
+	for( int k = 0; k < 2; k++ )
+	{
+		if( m->mesh[k] && g_remix.DestroyMesh )
+			g_remix.DestroyMesh( m->mesh[k] );
+		m->mesh[k] = NULL;
+	}
 }
 
 // A new map: its models' surfaces are new, the old decals went with the old ones
@@ -864,8 +868,8 @@ typedef struct
 	uint32_t                   numIndices, maxIndices;
 } decal_bucket_t;
 
-// Builds the mesh of a model's decals (NULL: it has none)
-static remixapi_MeshHandle R_Decals_BuildMesh( const model_t *mod, uint64_t hash )
+// Builds the mesh of a model's decals, those drawn alpha over or the wet paint (NULL: none)
+static remixapi_MeshHandle R_Decals_BuildMesh( const model_t *mod, uint64_t hash, qboolean paint )
 {
 	const int first = mod->firstmodelsurface;
 	const int last  = first + mod->nummodelsurfaces;
@@ -881,6 +885,8 @@ static remixapi_MeshHandle R_Decals_BuildMesh( const model_t *mod, uint64_t hash
 
 		const int surfIndex = (int)( d->psurface - mod->surfaces );
 		if( surfIndex < first || surfIndex >= last )
+			continue;
+		if( ( R_Textures_GetPaintMaterial( d->texture ) != NULL ) != paint )
 			continue;
 
 		int b = 0;
@@ -955,7 +961,7 @@ static remixapi_MeshHandle R_Decals_BuildMesh( const model_t *mod, uint64_t hash
 			st->vertices_count  = buckets[b].numVerts;
 			st->indices_values  = buckets[b].indices;
 			st->indices_count   = buckets[b].numIndices;
-			st->material        = R_GetSpriteMaterial( buckets[b].texture );
+			st->material        = paint ? R_Textures_GetPaintMaterial( buckets[b].texture ) : R_GetSpriteMaterial( buckets[b].texture );
 		}
 
 		if( numSurfaces )
@@ -1009,27 +1015,43 @@ void R_Decals_DrawModel( const model_t *mod, const remixapi_Transform *transform
 	{
 		// A new hash each time: the old mesh may still be in flight
 		R_Decals_DestroyMesh( m );
-		m->hash = 0x444543414C000000ULL ^ ( (uint64_t)( m - s_decalMeshes ) << 32 ) ^ ++s_meshSerial; // "DECAL"
-		m->mesh = R_Decals_BuildMesh( mod, m->hash );
+		for( int k = 0; k < 2; k++ )
+		{
+			m->hash[k] = 0x444543414C000000ULL ^ ( (uint64_t)( m - s_decalMeshes ) << 32 ) ^ ( (uint64_t)k << 31 ) ^ ++s_meshSerial; // "DECAL"
+			m->mesh[k] = R_Decals_BuildMesh( mod, m->hash[k], k == 1 );
+		}
 		m->generation = s_decalGeneration;
 	}
-	if( !m->mesh )
-		return;
 
-	remixapi_InstanceRasterStateEXT raster;
-	remixapi_InstanceInfoBlendEXT   blend;
-	remixapi_InstanceIdentityEXT    ident;
-	R_SetupSpriteBlendState( &blend, &ident, &raster, instanceId ^ 0x444543414C000000ULL, kRenderTransAlpha );
-	ident.classification = isWorld ? REMIXAPI_INSTANCE_STATIC_EXT : REMIXAPI_INSTANCE_DYNAMIC_EXT;
+	for( int k = 0; k < 2; k++ )
+	{
+		if( !m->mesh[k] )
+			continue;
 
-	remixapi_InstanceInfo inst;
-	memset( &inst, 0, sizeof( inst ));
-	inst.sType         = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO;
-	inst.pNext         = &ident;
-	inst.categoryFlags = ( isWorld ? REMIXAPI_INSTANCE_CATEGORY_BIT_DECAL_STATIC : REMIXAPI_INSTANCE_CATEGORY_BIT_DECAL_DYNAMIC ) |
-	                     REMIXAPI_INSTANCE_CATEGORY_BIT_IGNORE_BAKED_LIGHTING;
-	inst.mesh          = m->mesh;
-	inst.transform     = *transform;
-	inst.doubleSided   = 1;
-	g_remix.DrawInstance( &inst );
+		remixapi_InstanceRasterStateEXT raster;
+		remixapi_InstanceInfoBlendEXT   blend;
+		remixapi_InstanceIdentityEXT    ident;
+		R_SetupSpriteBlendState( &blend, &ident, &raster, instanceId ^ 0x444543414C000000ULL ^ ( (uint64_t)k << 40 ), kRenderTransAlpha );
+		ident.classification = isWorld ? REMIXAPI_INSTANCE_STATIC_EXT : REMIXAPI_INSTANCE_DYNAMIC_EXT;
+		if( k == 1 )
+		{
+			// Wet paint multiplies its surface (DST_COLOR * ZERO): the runtime coats the receiver
+			// with the paint's finish where it covers
+			blend.srcColorBlendFactor = 4; // DST_COLOR
+			blend.dstColorBlendFactor = 0; // ZERO
+			blend.srcAlphaBlendFactor = 0; // ZERO
+			blend.dstAlphaBlendFactor = 1; // ONE
+		}
+
+		remixapi_InstanceInfo inst;
+		memset( &inst, 0, sizeof( inst ));
+		inst.sType         = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO;
+		inst.pNext         = &ident;
+		inst.categoryFlags = ( isWorld ? REMIXAPI_INSTANCE_CATEGORY_BIT_DECAL_STATIC : REMIXAPI_INSTANCE_CATEGORY_BIT_DECAL_DYNAMIC ) |
+		                     REMIXAPI_INSTANCE_CATEGORY_BIT_IGNORE_BAKED_LIGHTING;
+		inst.mesh          = m->mesh[k];
+		inst.transform     = *transform;
+		inst.doubleSided   = 1;
+		g_remix.DrawInstance( &inst );
+	}
 }

@@ -32,6 +32,7 @@ typedef struct
 	PFN_remixapi_SetConfigDefaultEXT      SetConfigDefault;
 	PFN_remixapi_DrawVolumeShaftsEXT      DrawVolumeShafts;
 	PFN_remixapi_SpriteLitSupportedEXT    SpriteLitSupported;
+	PFN_remixapi_UpdateMeshVerticesEXT    UpdateMeshVertices;
 } ref_remix_ext_t;
 extern ref_remix_ext_t g_remixExt;
 extern ref_remix_state_t  g_remixState;

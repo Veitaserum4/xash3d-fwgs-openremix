@@ -73,6 +73,9 @@ static const struct { const char *key, *value; } s_xashDefaults[] =
 	{ "rtx.native.pathtrace.volumetricUpAxis",         "2" }, // Z-up
 	{ "rtx.native.pathtrace.volumetricMaxDistance",    "110" }, // meters of fog a ray marches: farther ends of tunnels glowed
 	{ "rtx.native.pathtrace.volumetricRaster",         "1" }, // the game's fog as raster fog, lamps glowing in it
+	{ "rtx.native.pathtrace.softSphereLights",         "1" }, // lights fall off as the game's point lights, no hard disc on walls
+	{ "rtx.native.meshes.refreshInPlace",              "1" }, // animated models keep their geometry and refit it each frame
+	{ "rtx.native.pathtrace.opacityMicromaps",         "1" }, // grates and fences: rays settle their see-through texels without the alpha test
 };
 
 static qboolean R_Settings_ProfileSaved( void )
@@ -310,6 +313,7 @@ qboolean R_Init( void )
 	{
 		// GoldSrc units: 1 unit = 0.0254 meters (1 inch)
 		g_remix.SetConfigVariable( "rtx.native.pathtrace.sceneScale", "0.0254" );
+		g_remix.SetConfigVariable( "rtx.native.forward.sceneScale", "0.0254" ); // Forward+ keeps its own
 		// Unlimited physically based falloff (disable artificial 16-unit cutoff)
 		g_remix.SetConfigVariable( "rtx.native.pathtrace.localRange", "0" );
 		// GoldSrc coordinates: Z-up (0: X, 1: Y, 2: Z)
@@ -575,7 +579,9 @@ void R_SetupCamera( const ref_viewpass_t *rvp )
 	// Under water: the camera sees through the water body (absorption, its colour lit by
 	// the sky and sun), and the surface above refracts with Snell's window
 	remixapi_CameraMediumEXT medium;
+	remixapi_CameraMediumFogEXT mediumFog;
 	memset( &medium, 0, sizeof( medium ) );
+	memset( &mediumFog, 0, sizeof( mediumFog ));
 	medium.sType = REMIXAPI_STRUCT_TYPE_CAMERA_MEDIUM_EXT;
 	if( rvp && tr.worldmodel && tr.worldmodel->nodes && gEngfuncs.Mod_PointInLeaf )
 	{
@@ -598,6 +604,13 @@ void R_SetupCamera( const ref_viewpass_t *rvp )
 			medium.transmittanceColor.y = color[1];
 			medium.transmittanceColor.z = color[2];
 			medium.transmittanceMeasurementDistance = distance;
+			// The map's water fog: faded as Source fades what it sees under water
+			if( R_Textures_GetWaterFogEnd() > 0.0f )
+			{
+				mediumFog.sType  = REMIXAPI_STRUCT_TYPE_CAMERA_MEDIUM_FOG_EXT;
+				mediumFog.fogEnd = R_Textures_GetWaterFogEnd();
+				medium.pNext     = &mediumFog;
+			}
 			paramCamera.pNext = &medium;
 		}
 	}

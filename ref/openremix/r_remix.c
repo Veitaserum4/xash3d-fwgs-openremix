@@ -432,6 +432,7 @@ qboolean Remix_LoadAndInitialize( const char *custom_path )
 	g_remixExt.SetConfigDefault   = (PFN_remixapi_SetConfigDefaultEXT)R_Remix_Symbol( hDll, "remixapi_SetConfigDefaultEXT" );
 	g_remixExt.DrawVolumeShafts   = (PFN_remixapi_DrawVolumeShaftsEXT)R_Remix_Symbol( hDll, "remixapi_DrawVolumeShaftsEXT" );
 	g_remixExt.SpriteLitSupported = (PFN_remixapi_SpriteLitSupportedEXT)R_Remix_Symbol( hDll, "remixapi_SpriteLitSupportedEXT" );
+	g_remixExt.UpdateMeshVertices = (PFN_remixapi_UpdateMeshVerticesEXT)R_Remix_Symbol( hDll, "remixapi_UpdateMeshVerticesEXT" );
 	gEngfuncs.Con_Printf( "ref_openremix: runtime extensions: config defaults %s, volume shafts %s, lit sprites %s\n",
 	                      g_remixExt.SetConfigDefault ? "yes" : "no", g_remixExt.DrawVolumeShafts ? "yes" : "no", g_remixExt.SpriteLitSupported ? "yes" : "no" );
 	g_remixState.hRemixDll = hDll;
@@ -690,6 +691,21 @@ qboolean R_Remix_RouteInput( void )
 }
 #endif
 
+// rt_config <key> <value>: any runtime setting, as the developer UI sets it
+static void R_Remix_Config_Cmd( void )
+{
+	if( gEngfuncs.Cmd_Argc() != 3 )
+	{
+		gEngfuncs.Con_Printf( "usage: rt_config <key> <value>   (e.g. rt_config rtx.native.backend forwardplus)\n" );
+		return;
+	}
+	if( !g_remix.SetConfigVariable )
+		return;
+	remixapi_ErrorCode err = g_remix.SetConfigVariable( gEngfuncs.Cmd_Argv( 1 ), gEngfuncs.Cmd_Argv( 2 ));
+	gEngfuncs.Con_Printf( "%s = %s: %s\n", gEngfuncs.Cmd_Argv( 1 ), gEngfuncs.Cmd_Argv( 2 ),
+	                      err == REMIXAPI_ERROR_CODE_SUCCESS ? "set" : R_Remix_GetErrorString( err ));
+}
+
 qboolean R_Remix_Startup( void *hwnd )
 {
 	if( !g_remixState.isLoaded )
@@ -750,6 +766,7 @@ qboolean R_Remix_Startup( void *hwnd )
 	if( gEngfuncs.Cmd_AddCommand )
 	{
 		gEngfuncs.Cmd_AddCommand( "openremix_menu", R_Remix_ToggleUI_Cmd, "Toggle OpenRemix Developer UI (F12)" );
+		gEngfuncs.Cmd_AddCommand( "rt_config", R_Remix_Config_Cmd, "Set an OpenRemix setting: rt_config <key> <value> (rtx.native.backend forwardplus)" );
 	}
 
 	g_remixState.isStarted = true;

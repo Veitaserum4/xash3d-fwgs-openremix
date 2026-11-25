@@ -88,11 +88,14 @@ Most settings are in the game menu under **Options → Video → Ray tracing**: 
 | `rt_beam_emis` | 4 | Glow of beams (gluon gun, lasers, lightning, trails), relative to `rt_fx_emis` |
 | `rt_beam_light` | 4000 | How strongly beams (gluon gun, lasers, lightning) light their surroundings; 0: they only glow |
 | `rt_decals` | 1 | Draw decals (blood, bullet holes, scorch marks, sprays); `r_decals` sets how many |
-| `rt_traced_effects` | 1 | Path trace smoke, particles and other non-additive effects (lit, shadowed, reflected); 0 draws them over the image |
+| `rt_traced_effects` | 0 | Smoke, particles and other non-additive effects: 0 drawn over the image but lit by the traced scene (their own blending, soft where they meet surfaces); 1 path traced (reflected, but blended by coverage alone) |
 | `rt_light_shafts` | 1 | Fake light shafts (the tram ride's sun shafts, the warning lamps' and searchlights' beams) drawn as glowing air instead of sheets |
 | `rt_light_shaft_brightness` | 1 | Glow of light shafts drawn as volumes |
 | `rt_light_shaft_shadows` | 1 | What stands in a light shaft casts a shadow down it |
 | `rt_light_shaft_fade` | 0.4 | A light shaft's glow at its far end, relative to its source |
+| `rt_glow_halos` | 1 | Glare sprites on lights become a soft glow around the light (a halo) instead of a flat sprite; 0 hides them |
+| `rt_wet_blood` | 1 | Blood decals darken their surface and make it glossy, as a wet film (on level load) |
+| `rt_config <key> <value>` | | Console command: sets any OpenRemix setting, e.g. `rt_config rtx.native.backend forwardplus` |
 | `rt_liquid_emis` | 1 | Glow of glowing liquids such as toxic waste |
 | `rt_light_e` | 5000 | Light from entity lights (alien controller orbs, Nihilanth's spheres) |
 | `rt_emis` | 1 | Glow of light fixtures and screens |

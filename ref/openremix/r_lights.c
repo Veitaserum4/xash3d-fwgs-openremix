@@ -977,6 +977,22 @@ static void R_Lights_SubmitPointDlight( const dlight_t *l, int index, float d_sc
 	sphereExt.volumetricRadianceScale = 1.0f;
 	sphereExt.shaping_hasvalue        = 0;
 
+	// A dynamic light lights what lies within its radius, as the engine's do (an entity
+	// light's radius is only its model tint: unbounded)
+	remixapi_LightInfoRangeEXT rangeExt;
+	remixapi_LightInfoForwardCutoffEXT cutoffExt;
+	memset( &rangeExt, 0, sizeof( rangeExt ));
+	memset( &cutoffExt, 0, sizeof( cutoffExt ));
+	if( !entityLight )
+	{
+		rangeExt.sType     = REMIXAPI_STRUCT_TYPE_LIGHT_INFO_RANGE_EXT;
+		rangeExt.pNext     = &cutoffExt;
+		rangeExt.range     = l->radius;
+		cutoffExt.sType    = REMIXAPI_STRUCT_TYPE_LIGHT_INFO_FORWARD_CUTOFF_EXT;
+		cutoffExt.distance = l->radius;
+		sphereExt.pNext    = &rangeExt;
+	}
+
 	remixapi_LightInfo lightInfo;
 	memset( &lightInfo, 0, sizeof( lightInfo ) );
 	lightInfo.sType     = REMIXAPI_STRUCT_TYPE_LIGHT_INFO;

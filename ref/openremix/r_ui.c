@@ -933,6 +933,7 @@ void R_UI_TriFlush( void )
 		remixapi_InstanceRasterStateEXT rasterState;
 		remixapi_InstanceInfoBlendEXT blendExt;
 		remixapi_InstanceIdentityEXT identExt;
+		remixapi_InstanceInfoSpriteEXT litExt;
 		if( fxMat )
 		{
 			// Coverage blend; the FX texture's alpha carries the additive brightness
@@ -943,7 +944,11 @@ void R_UI_TriFlush( void )
 		{
 			R_SetupSpriteBlendState( &blendExt, &identExt, &rasterState, slot->hash, mode );
 			if( mode != kRenderTransAdd && mode != kRenderGlow )
-				identExt.classification = R_Sprite_TracedClass(); // smoke and other coverage effects are traced
+			{
+				identExt.classification = R_Sprite_TracedClass();
+				if( mode != kRenderNormal )
+					R_Sprite_LitOverlay( &identExt, &rasterState, &litExt );
+			}
 		}
 
 		remixapi_Transform identityTransform;

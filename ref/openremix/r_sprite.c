@@ -98,24 +98,46 @@ remixapi_MaterialHandle R_GetSpriteMaterial( int texnum )
  */
 static cvar_t *rt_tracer_emis = NULL;
 static cvar_t *rt_glow_sprites = NULL;
+static cvar_t *rt_glow_halos   = NULL;
 static cvar_t *rt_sprite_debug = NULL;
 static cvar_t *rt_beam_emis    = NULL;
 static cvar_t *rt_traced_effects = NULL;
 
 /*
  * R_Sprite_TracedClass - How a coverage-blended or solid effect (sprite, particle, client
- * triangles) is drawn: traced (lit, shadowed, reflected) or, with rt_traced_effects 0, raster
+ * triangles) is drawn: with rt_traced_effects 1 traced (lit, shadowed, reflected, but blended
+ * by coverage alone), else raster over the image, lit by the traced scene where the runtime
+ * can (R_Sprite_LitOverlay)
  */
 int R_Sprite_TracedClass( void )
 {
-	return ( rt_traced_effects && rt_traced_effects->value <= 0.0f ) ? REMIXAPI_INSTANCE_RASTER_ONLY_EXT : REMIXAPI_INSTANCE_DYNAMIC_EXT;
+	return ( rt_traced_effects && rt_traced_effects->value > 0.0f ) ? REMIXAPI_INSTANCE_DYNAMIC_EXT : REMIXAPI_INSTANCE_RASTER_ONLY_EXT;
+}
+
+/*
+ * R_Sprite_LitOverlay - A raster smoke puff or particle takes the light where it is (the sun,
+ * the sky and the lamps, each shadowed: REMIXAPI_SPRITE_LIT_EXT) and fades where it meets the
+ * scene instead of cutting it. Chained after the instance's raster state
+ */
+void R_Sprite_LitOverlay( remixapi_InstanceIdentityEXT *ident, remixapi_InstanceRasterStateEXT *raster, remixapi_InstanceInfoSpriteEXT *sprite )
+{
+	if( ident->classification != REMIXAPI_INSTANCE_RASTER_ONLY_EXT || !g_remixExt.SpriteLitSupported ||
+	    g_remixExt.SpriteLitSupported() != REMIXAPI_ERROR_CODE_SUCCESS )
+		return;
+
+	memset( sprite, 0, sizeof( *sprite ));
+	sprite->sType        = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO_SPRITE_EXT;
+	sprite->flags        = REMIXAPI_SPRITE_LIT_EXT | REMIXAPI_SPRITE_SOFT_DEPTH_EXT;
+	sprite->softDistance = 8.0f; // units
+	raster->pNext        = sprite;
 }
 
 void R_Sprite_Init( void )
 {
 	rt_sprite_debug = gEngfuncs.Cvar_Get( "rt_debug", "0", 0, "Print what the renderer draws and changes: each kind of sprite (model, render mode, effects, scale), light style changes" );
+	rt_glow_halos   = gEngfuncs.Cvar_Get( "rt_glow_halos", "1", FCVAR_ARCHIVE, "Glare sprites become a soft glow around their light (a halo) instead of a flat sprite; 0: not drawn" );
 	rt_glow_sprites = gEngfuncs.Cvar_Get( "rt_glow_sprites", "0", FCVAR_ARCHIVE, "Draw the glare sprites that fake bloom on lights (they grow with distance)" );
-	rt_traced_effects = gEngfuncs.Cvar_Get( "rt_traced_effects", "1", FCVAR_ARCHIVE, "Path trace smoke, particles and other non-additive effects (lit, shadowed, reflected); 0: drawn over the image" );
+	rt_traced_effects = gEngfuncs.Cvar_Get( "rt_traced_effects", "0", FCVAR_ARCHIVE, "Smoke, particles and other non-additive effects: 0 drawn over the image, lit by the traced scene; 1 path traced (reflected, but blended by coverage alone)" );
 	rt_beam_emis   = gEngfuncs.Cvar_Get( "rt_beam_emis", "4", FCVAR_ARCHIVE, "Glow of beams (gluon gun, lasers, lightning, trails), relative to other additive effects (rt_fx_emis)" );
 	rt_tracer_emis = gEngfuncs.Cvar_Get( "rt_tracer_emis", "6", FCVAR_ARCHIVE, "Glow of sparks and tracers, relative to other additive effects (rt_fx_emis)" );
 
@@ -373,6 +395,68 @@ static uint32_t R_SpriteDebugHash( const char *name )
 }
 
 /*
+ * R_DrawGlareHalo - A glare sprite as a halo: the runtime blurs a source's silhouette and adds
+ * the glow around it, depth-tested, after tone mapping, as a lens would bloom the light. The
+ * source is a speck at the sprite's centre, so the glow has no hole where the silhouette is
+ */
+static void R_DrawGlareHalo( cl_entity_t *e, const mspriteframe_t *frame, const vec3_t origin, float scale )
+{
+	vec3_t toSprite;
+	VectorSubtract( origin, RI.vieworg, toSprite );
+	const float dist = Q_max( VectorLength( toSprite ), 1.0f );
+
+	// Its size on screen, in pixels at 1080p (the blur is given so, scaled with the output)
+	const float size = (float)( frame->right - frame->left ) * scale;
+	const float pixels = size / dist * 540.0f / tanf( DEG2RAD( Q_max( RI.fov_y, 10.0f ) * 0.5f ));
+
+	// Its colour: the texture's, tinted by the entity's colour, at its brightness (display
+	// referred, as a game's colour)
+	float color[3] = { 1.0f, 1.0f, 1.0f };
+	R_Textures_GetAverageColor( (unsigned int)frame->gl_texturenum, color );
+	color24 c = e->curstate.rendercolor;
+	if( !c.r && !c.g && !c.b ) { c.r = c.g = c.b = 255; }
+	const float tint[3] = { c.r / 255.0f, c.g / 255.0f, c.b / 255.0f };
+	const float strength = tr.blend * ( rt_glow_halos ? rt_glow_halos->value : 1.0f );
+	float peak = 1e-3f;
+	for( int i = 0; i < 3; i++ )
+	{
+		color[i] = powf( Q_max( color[i], 0.0f ), 1.0f / 2.2f ) * tint[i];
+		peak = Q_max( peak, color[i] );
+	}
+
+	remixapi_InstanceInfoHaloEXT halo;
+	memset( &halo, 0, sizeof( halo ));
+	halo.sType    = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO_HALO_EXT;
+	// Normalised to its brightest channel: the texture's average is dark around its core
+	halo.color    = (remixapi_Float3D){ bound( 0.0f, color[0] / peak * strength, 1.0f ), bound( 0.0f, color[1] / peak * strength, 1.0f ),
+	                                    bound( 0.0f, color[2] / peak * strength, 1.0f ) };
+	halo.blurX    = halo.blurY = bound( 2.0f, pixels / 8.0f, 48.0f );
+	halo.passes   = 1;
+	halo.additive = 1;
+	halo.ignoreZ  = 0;
+
+	// The speck: a quad facing the camera, a twentieth of the sprite across
+	const float speck = Q_max( size * 0.05f, 0.25f );
+	remixapi_Transform transform;
+	for( int i = 0; i < 3; i++ )
+	{
+		transform.matrix[i][0] = RI.vright[i] * speck;
+		transform.matrix[i][1] = RI.vup[i] * speck;
+		transform.matrix[i][2] = RI.vforward[i];
+		transform.matrix[i][3] = origin[i];
+	}
+
+	remixapi_InstanceInfo inst;
+	memset( &inst, 0, sizeof( inst ));
+	inst.sType       = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO;
+	inst.pNext       = &halo;
+	inst.mesh        = g_unitQuadMesh;
+	inst.transform   = transform;
+	inst.doubleSided = 1;
+	g_remix.DrawInstance( &inst );
+}
+
+/*
  * R_DrawSpriteModel - Main sprite rendering callback
  */
 void R_DrawSpriteModel( cl_entity_t *e )
@@ -403,8 +487,9 @@ void R_DrawSpriteModel( cl_entity_t *e )
 	// and fade when occluded, the others (env_glow's flare1 and glow01) stay at full brightness.
 	// The path tracer's lights and bloom make them look out of place. Temp entities (index 0) in
 	// this mode with no dissipation are effects, such as ricochets, and stay
-	if( e->curstate.rendermode == kRenderGlow && ( e->curstate.renderfx != kRenderFxNoDissipation || e->index > 0 ) &&
-	    !( rt_glow_sprites && rt_glow_sprites->value > 0.0f ))
+	const qboolean glare = e->curstate.rendermode == kRenderGlow && ( e->curstate.renderfx != kRenderFxNoDissipation || e->index > 0 ) &&
+	                       !( rt_glow_sprites && rt_glow_sprites->value > 0.0f );
+	if( glare && !( rt_glow_halos && rt_glow_halos->value > 0.0f ))
 		return;
 
 	model_t *model = e->model;
@@ -450,6 +535,12 @@ void R_DrawSpriteModel( cl_entity_t *e )
 		frame = gEngfuncs.R_GetSpriteFrame( model, (int)e->curstate.frame, e->angles[YAW] );
 	if( !frame )
 		return;
+
+	if( glare )
+	{
+		R_DrawGlareHalo( e, frame, origin, scale );
+		return;
+	}
 
 	// 1. Compute Billboard Basis Vectors
 	vec3_t v_right, v_up, v_forward;
@@ -539,8 +630,13 @@ void R_DrawSpriteModel( cl_entity_t *e )
 	if( !spriteInstId ) spriteInstId = 1ULL;
 
 	R_SetupSpriteBlendState( &blendExt, &identExt, &rasterState, spriteInstId, e->curstate.rendermode );
+	remixapi_InstanceInfoSpriteEXT litExt;
 	if( e->curstate.rendermode != kRenderTransAdd && e->curstate.rendermode != kRenderGlow )
-		identExt.classification = R_Sprite_TracedClass(); // lit, shadowed and reflected
+	{
+		identExt.classification = R_Sprite_TracedClass();
+		if( e->curstate.rendermode != kRenderNormal )
+			R_Sprite_LitOverlay( &identExt, &rasterState, &litExt );
+	}
 
 	// Setup sprite color tint & alpha from curstate
 	color24 c = e->curstate.rendercolor;
@@ -1422,7 +1518,9 @@ void CL_DrawParticles( double frametime, particle_t *particles, float partsize )
 		remixapi_InstanceInfoBlendEXT blendExt;
 		remixapi_InstanceIdentityEXT identExt;
 		R_SetupSpriteBlendState( &blendExt, &identExt, &rasterState, slot->hash, kRenderTransAlpha );
-		identExt.classification = R_Sprite_TracedClass(); // particles are lit, shadowed and reflected
+		identExt.classification = R_Sprite_TracedClass();
+		remixapi_InstanceInfoSpriteEXT litExt;
+		R_Sprite_LitOverlay( &identExt, &rasterState, &litExt );
 
 		remixapi_Transform identityTransform;
 		memset( &identityTransform, 0, sizeof( identityTransform ) );

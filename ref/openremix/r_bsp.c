@@ -1003,6 +1003,28 @@ void R_BSP_DrawBrushEntity( cl_entity_t *ent )
 	instance.transform     = transform;
 	instance.doubleSided   = 1;
 
+	// Conveyors (func_conveyor): their texture scrolls at the entity's speed, packed in its
+	// render colour as the GL renderer reads it; the runtime moves it by its own clock
+	remixapi_InstanceInfoTexcoordTransformEXT scroll;
+	for( int i = 0; i < ent->model->nummodelsurfaces; i++ )
+	{
+		const msurface_t *surf = &ent->model->surfaces[ent->model->firstmodelsurface + i];
+		if( !FBitSet( surf->flags, SURF_CONVEYOR ) || !surf->texinfo || !surf->texinfo->texture || surf->texinfo->texture->width <= 0 )
+			continue;
+
+		float speed = ( ent->curstate.rendercolor.g << 8 | ent->curstate.rendercolor.b ) / 16.0f;
+		if( ent->curstate.rendercolor.r )
+			speed = -speed;
+		memset( &scroll, 0, sizeof( scroll ));
+		scroll.sType       = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO_TEXCOORD_TRANSFORM_EXT;
+		scroll.pNext       = instance.pNext;
+		scroll.scale[0]    = scroll.scale[1] = 1.0f;
+		scroll.velocity[0] = -speed / (float)surf->texinfo->texture->width;
+		if( speed != 0.0f )
+			instance.pNext = &scroll;
+		break;
+	}
+
 	remixapi_ErrorCode err = g_remix.DrawInstance( &instance );
 	// Decals on solid and cutout brushes (doors, walls, breakables), as the GL renderer's
 	if( !isAdditive && !isGlass && !isWater )

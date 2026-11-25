@@ -43,6 +43,10 @@ typedef struct remix_texture_s
 	// Normal map generated from the texture (r_autopbr.c)
 	remixapi_TextureHandle  normalTexHandle;
 
+	// Blood decals as wet paint: the decal as the multiply it amounts to, with a glossy finish
+	remixapi_TextureHandle  paintTexHandle;
+	remixapi_MaterialHandle paintMatHandle;
+
 	// Map and model textures' pixels and full name (name is truncated), kept to rebuild their
 	// material when settings change
 	byte                   *pixels;
@@ -71,6 +75,8 @@ qboolean                R_Textures_IsGlass( const char *name );
 remixapi_MaterialHandle R_Textures_GetGlassMaterial( void );
 qboolean                R_Textures_GlassTextured( void );
 qboolean                R_Textures_GetWaterMedium( float color[3], float *distance );
+// Where the map's water fog covers all, as Source's water fog (0: absorbed by its colour instead)
+float                   R_Textures_GetWaterFogEnd( void );
 float                   R_Textures_GlassOpacity( void );
 int                     R_Textures_Find( const char *name );
 const char             *R_Textures_GetName( unsigned int texnum );
@@ -85,6 +91,8 @@ qboolean                R_Textures_IsFakeLightShaft( unsigned int texnum );
 qboolean                R_Textures_IsShaftTexture( unsigned int texnum );
 remixapi_MaterialHandle R_Textures_CreateSkyMaterial( unsigned int texnum, float brightness, qboolean repeat );
 qboolean                R_Textures_GetAverageColor( unsigned int texnum, float color[3] );
+// A blood decal's wet paint material (multiply blend, its own roughness), or NULL
+remixapi_MaterialHandle R_Textures_GetPaintMaterial( unsigned int texnum );
 
 // Engine ref_interface_t hooks
 int                     GL_LoadTexture_Hook( const char *name, const byte *buf, size_t size, int flags );

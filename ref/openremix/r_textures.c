@@ -56,6 +56,7 @@ static cvar_t *rt_water_ior     = NULL;
 static qboolean s_hasWaterMedium = false;
 static float    s_waterColor[3]  = { 0.6f, 0.8f, 0.85f };
 static float    s_waterDist      = 300.0f;
+static float    s_waterFogEnd    = 0.0f; // where the map's water fog covers all (0: none, absorbed instead)
 static cvar_t  *rt_water_fog     = NULL;
 
 // The fog parameters of the image being uploaded (rgbdata_t fogParams: GoldSrc water keeps
@@ -172,6 +173,11 @@ qboolean R_Textures_GetWaterMedium( float color[3], float *distance )
 	VectorCopy( s_waterColor, color );
 	*distance = s_waterDist;
 	return true;
+}
+
+float R_Textures_GetWaterFogEnd( void )
+{
+	return s_hasWaterMedium ? s_waterFogEnd : 0.0f;
 }
 
 qboolean R_Textures_GlassTextured( void )
@@ -610,6 +616,96 @@ static void R_Textures_DestroyFx( remix_texture_t *entry )
 	entry->fxMatHandle   = NULL;
 	entry->fxTexHandle   = NULL;
 	entry->emisMatHandle = NULL;
+	if( entry->paintMatHandle && g_remix.DestroyMaterial )
+		g_remix.DestroyMaterial( entry->paintMatHandle );
+	if( entry->paintTexHandle && g_remix.DestroyTexture )
+		g_remix.DestroyTexture( entry->paintTexHandle );
+	entry->paintMatHandle = NULL;
+	entry->paintTexHandle = NULL;
+}
+
+static cvar_t *rt_wet_blood;
+
+/*
+ * R_Textures_CreatePaint - A blood decal as wet paint. Drawn alpha over, a decal of colour c and
+ * alpha a leaves its surface's colour times (1 - a) plus c a; as paint it multiplies the surface
+ * by 1 - a (1 - c), the same darkening into red, and the surface beneath takes the paint's
+ * roughness where it covers: a wet film
+ */
+static void R_Textures_CreatePaint( remix_texture_t *entry, uint32_t width, uint32_t height, const byte *rgba )
+{
+	if( !rt_wet_blood )
+		rt_wet_blood = gEngfuncs.Cvar_Get( "rt_wet_blood", "1", FCVAR_ARCHIVE, "Blood decals are wet: they darken the surface and make it glossy (applies on level load)" );
+	if( rt_wet_blood->value <= 0.0f || !g_remix.CreateTexture || !g_remix.CreateMaterial )
+		return;
+
+	const size_t numPixels = (size_t)width * height;
+	byte *paint = (byte *)Mem_Malloc( r_temppool, numPixels * 4 );
+	for( size_t i = 0; i < numPixels; i++ )
+	{
+		const float a = rgba[i * 4 + 3] / 255.0f;
+		for( int c = 0; c < 3; c++ )
+			paint[i * 4 + c] = (byte)( 255.0f * ( 1.0f - a * ( 1.0f - rgba[i * 4 + c] / 255.0f )) + 0.5f );
+		paint[i * 4 + 3] = rgba[i * 4 + 3]; // where it is paint: its coverage for the finish
+	}
+
+	const uint64_t hash = entry->texHash ^ 0x5041494E54000000ULL; // "PAINT"
+	remixapi_TextureInfo info;
+	memset( &info, 0, sizeof( info ));
+	info.sType     = REMIXAPI_STRUCT_TYPE_TEXTURE_INFO;
+	info.hash      = hash;
+	info.width     = width;
+	info.height    = height;
+	info.depth     = 1;
+	info.mipLevels = 1;
+	info.format    = REMIXAPI_FORMAT_R8G8B8A8_UNORM;
+	info.data      = paint;
+	info.dataSize  = (uint64_t)numPixels * 4;
+	const qboolean ok = g_remix.CreateTexture( &info, &entry->paintTexHandle ) == REMIXAPI_ERROR_CODE_SUCCESS;
+	Mem_Free( paint );
+	if( !ok )
+	{
+		entry->paintTexHandle = NULL;
+		return;
+	}
+
+	rpathchar_t path[32];
+	R_PathPrintf( path, ARRAYSIZE( path ), RPATH( "0x%llx" ), (unsigned long long)hash );
+
+	remixapi_MaterialInfoPaintFinishEXT finish;
+	memset( &finish, 0, sizeof( finish ));
+	finish.sType   = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_PAINT_FINISH_EXT;
+	finish.enabled = 1;
+
+	remixapi_MaterialInfoOpaqueEXT opaque;
+	memset( &opaque, 0, sizeof( opaque ));
+	opaque.sType                 = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_OPAQUE_EXT;
+	opaque.pNext                 = &finish;
+	opaque.roughnessConstant     = 0.15f; // wet
+	opaque.metallicConstant      = 0.0f;
+	opaque.opacityConstant       = 1.0f;
+	opaque.albedoConstant.x      = opaque.albedoConstant.y = opaque.albedoConstant.z = 1.0f;
+	opaque.useDrawCallAlphaState = 1;
+	opaque.alphaTestType         = 7; // ALWAYS
+
+	remixapi_MaterialInfo mat;
+	memset( &mat, 0, sizeof( mat ));
+	mat.sType         = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO;
+	mat.pNext         = &opaque;
+	mat.hash          = hash ^ 0x9E3779B97F4A7C15ULL;
+	mat.albedoTexture = path;
+	mat.filterMode    = R_Textures_FilterMode();
+	mat.wrapModeU     = 1;
+	mat.wrapModeV     = 1;
+	if( g_remix.CreateMaterial( &mat, &entry->paintMatHandle ) != REMIXAPI_ERROR_CODE_SUCCESS )
+		entry->paintMatHandle = NULL;
+}
+
+remixapi_MaterialHandle R_Textures_GetPaintMaterial( unsigned int texnum )
+{
+	if( texnum == 0 || texnum >= MAX_REMIX_TEXTURES || !g_remixTextures[texnum].registered )
+		return NULL;
+	return g_remixTextures[texnum].paintMatHandle;
 }
 
 // Effects (beams, sprites, sparks) glow without lighting their surroundings as emitters: their
@@ -1179,6 +1275,7 @@ static int R_Textures_UploadRGBA( const char *name, uint32_t width, uint32_t hei
 	qboolean waterBody = ( entry->isWater || ( hasXrt && xrtMat.water ) ) && !( hasXrt && xrtMat.opaque ) && !entry->isSky && !clearGlass &&
 	                     rt_water && rt_water->value > 0.0f;
 	remixapi_MaterialInfoTranslucentEXT waterExt;
+	remixapi_MaterialTranslucentFogEXT waterFog;
 	remixapi_MaterialNormalEncodingEXT waterNormalEnc;
 	remixapi_MaterialNormalScrollEXT waterScroll;
 	rpathchar_t waterNormal[32];
@@ -1217,6 +1314,7 @@ static int R_Textures_UploadRGBA( const char *name, uint32_t width, uint32_t hei
 		// Under water: Half-Life's fog (GL_EXP, density fogParams[3] * 0.000025 per unit), its
 		// colour the medium's. Colour^(d / D) falls like exp(-density d) for the colour's mean
 		// when D = -ln(mean) / density
+		s_waterFogEnd = 0.0f; // this water's own, or none
 		const float fogScale = rt_water_fog ? rt_water_fog->value : 1.0f;
 		if( s_uploadFog && s_uploadFog[3] > 0 && ( s_uploadFog[0] || s_uploadFog[1] || s_uploadFog[2] ) && fogScale > 0.0f )
 		{
@@ -1228,6 +1326,9 @@ static int R_Textures_UploadRGBA( const char *name, uint32_t width, uint32_t hei
 			}
 			const float density = s_uploadFog[3] * 0.000025f * fogScale;
 			s_waterDist = -logf( mean ) / density;
+			// Faded as Source fades water (linearly into the fog colour), to where the
+			// game's exponential fog covers 95%
+			s_waterFogEnd = 3.0f / density;
 		}
 
 		// Waves: XashRT's water normal map, scrolled in three layers like Source's water
@@ -1246,6 +1347,21 @@ static int R_Textures_UploadRGBA( const char *name, uint32_t width, uint32_t hei
 			waterNormalEnc.pNext    = &waterScroll;
 			waterNormalEnc.encoding = 5; // Source water: scrolled tangent-space map
 			waterExt.pNext = &waterNormalEnc;
+		}
+
+		// What lies behind the surface fades into the fog colour, the body's own colour
+		if( s_waterFogEnd > 0.0f )
+		{
+			memset( &waterFog, 0, sizeof( waterFog ));
+			waterFog.sType         = REMIXAPI_STRUCT_TYPE_MATERIAL_TRANSLUCENT_FOG_EXT;
+			waterFog.pNext         = waterExt.pNext;
+			waterFog.fogEnd        = s_waterFogEnd;
+			waterFog.fogStart      = 0.0f;
+			waterFog.refractTint   = (remixapi_Float3D){ 1.0f, 1.0f, 1.0f };
+			waterExt.pNext         = &waterFog;
+			waterExt.transmittanceColor.x = s_waterColor[0];
+			waterExt.transmittanceColor.y = s_waterColor[1];
+			waterExt.transmittanceColor.z = s_waterColor[2];
 		}
 	}
 
@@ -1591,6 +1707,10 @@ static int R_Textures_UploadRGBA( const char *name, uint32_t width, uint32_t hei
 	R_Textures_DestroyFx( entry );
 	if( name[0] == '#' && Q_strnicmp( name, "#HUD/", 5 ) && Q_stristr( name, ".spr" ) )
 		R_Textures_CreateFx( entry, name, width, height, rgbaData );
+
+	// Blood decals ({blood, {bigblood, {yblood, {bloodhand): wet paint
+	if( FBitSet( flags, TF_DECAL ) && Q_stristr( baseName, "blood" ))
+		R_Textures_CreatePaint( entry, width, height, rgbaData );
 
 	if( rebuild )
 		return texnum;
