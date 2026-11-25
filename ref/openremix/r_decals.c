@@ -841,7 +841,10 @@ static void R_Decals_DestroyMesh( decal_mesh_t *m )
 	}
 }
 
-// A new map: its models' surfaces are new, the old decals went with the old ones
+// A new map: the pool starts empty. The world model may be the one already loaded (a save
+// reloaded on the same map), its surfaces still listing decals of the pool: those lists are
+// emptied too, or a reused pool entry is linked into a list that already holds it, the list
+// becomes a ring and walking it never ends
 void R_Decals_NewMap( void )
 {
 	for( int i = 0; i < MAX_RENDER_DECALS; i++ )
@@ -850,6 +853,13 @@ void R_Decals_NewMap( void )
 			Mem_Free( gDecalPool[i].polys );
 	}
 	memset( gDecalPool, 0, sizeof( gDecalPool ));
+
+	// Every surface of the map (its brush entities' surfaces are in the same array)
+	if( tr.worldmodel && tr.worldmodel->surfaces )
+	{
+		for( int i = 0; i < tr.worldmodel->numsurfaces; i++ )
+			tr.worldmodel->surfaces[i].pdecals = NULL;
+	}
 	gDecalCount = 0;
 
 	for( int i = 0; i < s_numDecalMeshes; i++ )

@@ -23,6 +23,10 @@ static PFN_remixapi_GetBakeStatisticsEXT s_getBakeStatistics;
 static qboolean                          s_published;
 static uint32_t                          s_lastState = ~0u;
 static double                            s_nextPoll;
+// A refused scene is published again a few times: lights made in a batch at map load may not be
+// known to the runtime in the same frame
+static const model_t                    *s_retryWorld;
+static int                               s_retries;
 
 void R_Bake_Init( void )
 {
@@ -46,6 +50,7 @@ void R_Bake_Loading( void )
 	s_setBakeScene( &info );
 	s_published = false;
 	s_lastState = ~0u;
+	s_retryWorld = NULL;
 }
 
 static uint64_t R_Bake_Hash( const char *s )
@@ -88,9 +93,19 @@ void R_Bake_Publish( const model_t *worldmodel )
 	remixapi_ErrorCode err = s_setBakeScene( &info.scene );
 	if( err != REMIXAPI_ERROR_CODE_SUCCESS )
 	{
-		gEngfuncs.Con_Printf( S_WARN "ref_openremix: bake scene refused: %s\n", R_Remix_GetErrorString( err ));
+		if( s_retryWorld != worldmodel )
+		{
+			s_retryWorld = worldmodel;
+			s_retries = 5;
+		}
+		if( --s_retries <= 0 )
+		{
+			gEngfuncs.Con_Printf( S_WARN "ref_openremix: bake scene refused: %s\n", R_Remix_GetErrorString( err ));
+			s_retryWorld = NULL;
+		}
 		return;
 	}
+	s_retryWorld = NULL;
 	s_published = true;
 	gEngfuncs.Con_Reportf( "ref_openremix: bake scene published: the world and %u static lights\n", numLights );
 }
@@ -98,9 +113,14 @@ void R_Bake_Publish( const model_t *worldmodel )
 // Reports the bake's progress in the console when its state changes
 void R_Bake_Frame( void )
 {
-	if( !s_getBakeStatistics || !s_published || tr.realtime < s_nextPoll )
+	if( tr.realtime < s_nextPoll )
 		return;
 	s_nextPoll = tr.realtime + 1.0;
+
+	if( s_retryWorld && s_retryWorld == tr.worldmodel )
+		R_Bake_Publish( s_retryWorld );
+	if( !s_getBakeStatistics || !s_published )
+		return;
 
 	remixapi_BakeStatisticsEXT stats;
 	memset( &stats, 0, sizeof( stats ));
