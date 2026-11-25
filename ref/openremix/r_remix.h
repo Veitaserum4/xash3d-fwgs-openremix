@@ -25,6 +25,15 @@ typedef struct ref_remix_state_s
 } ref_remix_state_t;
 
 extern remixapi_Interface g_remix;
+
+// Extensions exported by the runtime outside the interface table (NULL: an older runtime)
+typedef struct
+{
+	PFN_remixapi_SetConfigDefaultEXT      SetConfigDefault;
+	PFN_remixapi_DrawVolumeShaftsEXT      DrawVolumeShafts;
+	PFN_remixapi_SpriteLitSupportedEXT    SpriteLitSupported;
+} ref_remix_ext_t;
+extern ref_remix_ext_t g_remixExt;
 extern ref_remix_state_t  g_remixState;
 
 qboolean    R_Remix_LoadLibrary( void );

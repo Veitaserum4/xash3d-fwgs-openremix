@@ -81,6 +81,8 @@ remixapi_MaterialHandle R_Textures_GetEmissiveMaterial( unsigned int texnum );
 // An additive brush texture XashRT dims to nothing because its lights' fog replaces the shaft it fakes
 // (c0a0yellow, "intro sun volumetrics"): not drawn while volumetric fog is on
 qboolean                R_Textures_IsFakeLightShaft( unsigned int texnum );
+// The same texture whatever the fog: a light shaft brush (drawn as a volume where the runtime can)
+qboolean                R_Textures_IsShaftTexture( unsigned int texnum );
 remixapi_MaterialHandle R_Textures_CreateSkyMaterial( unsigned int texnum, float brightness, qboolean repeat );
 qboolean                R_Textures_GetAverageColor( unsigned int texnum, float color[3] );
 

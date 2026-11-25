@@ -10,6 +10,7 @@
 #include "r_sprite.h"
 #include "r_textures.h"
 #include "r_decals.h"
+#include "r_shafts.h"
 
 bsp_state_t g_bspState;
 
@@ -929,7 +930,10 @@ void R_BSP_DrawBrushEntity( cl_entity_t *ent )
 			if( surf->texinfo && surf->texinfo->texture )
 			{
 				const unsigned int texnum = (unsigned int)surf->texinfo->texture->gl_texturenum;
-				// Fake light shafts: the fog's own light replaces them, as in XashRT
+				// Fake light shafts: glowing air (remixapi_DrawVolumeShaftsEXT) where the runtime
+				// draws it; else, under fog, the fog's own light replaces them, as in XashRT
+				if( R_Textures_IsShaftTexture( texnum ) && R_Shafts_Add( ent, texnum, amt ))
+					return;
 				if( R_Textures_IsFakeLightShaft( texnum ))
 					return;
 				emisMat = R_Textures_GetEmissiveMaterial( texnum );

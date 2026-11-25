@@ -14,6 +14,7 @@
 #include "r_xashrt.h"
 #include "r_sky.h"
 #include "r_decals.h"
+#include "r_shafts.h"
 #if !defined( _WIN32 )
 #include <glob.h>
 #endif
@@ -71,6 +72,7 @@ static const struct { const char *key, *value; } s_xashDefaults[] =
 	{ "rtx.native.pathtrace.volumetricScattering",     "0.05" }, // the lights' scales (rt_sun_volumetric...) are set against it
 	{ "rtx.native.pathtrace.volumetricUpAxis",         "2" }, // Z-up
 	{ "rtx.native.pathtrace.volumetricMaxDistance",    "110" }, // meters of fog a ray marches: farther ends of tunnels glowed
+	{ "rtx.native.pathtrace.volumetricRaster",         "1" }, // the game's fog as raster fog, lamps glowing in it
 };
 
 static qboolean R_Settings_ProfileSaved( void )
@@ -99,6 +101,19 @@ static qboolean R_Settings_ProfileSaved( void )
 
 static void R_Settings_ApplyXashDefaults( void )
 {
+	if( g_remixExt.SetConfigDefault )
+	{
+		// Every profile without its own value takes these, now and when one is loaded later
+		for( size_t i = 0; i < ARRAYSIZE( s_xashDefaults ); i++ )
+		{
+			remixapi_ErrorCode err = g_remixExt.SetConfigDefault( s_xashDefaults[i].key, s_xashDefaults[i].value );
+			if( err != REMIXAPI_ERROR_CODE_SUCCESS )
+				gEngfuncs.Con_Reportf( S_WARN "ref_openremix: default %s = %s rejected: %s\n", s_xashDefaults[i].key,
+				                       s_xashDefaults[i].value, R_Remix_GetErrorString( err ));
+		}
+		return;
+	}
+
 	if( !g_remix.SetConfigVariable || R_Settings_ProfileSaved( ))
 		return;
 	for( size_t i = 0; i < ARRAYSIZE( s_xashDefaults ); i++ )
@@ -334,6 +349,7 @@ qboolean R_Init( void )
 	R_UI_Init();
 	R_Sprite_Init();
 	R_Decals_Init();
+	R_Shafts_Init();
 	R_Lights_Init();
 	R_Sky_Init();
 
@@ -405,6 +421,7 @@ void R_NewMap( void )
 	R_StudioNewMap();
 	R_Sprite_NewMap();
 	R_Decals_NewMap();
+	R_Shafts_NewMap();
 	R_Lights_NewMap( tr.worldmodel ? tr.worldmodel->entities : NULL );
 	R_XRT_NewMap( tr.worldmodel );
 
@@ -800,6 +817,7 @@ void R_RenderScene( void )
 
 	// Draw moving and static brush entities (doors, triggers, platforms, grates)
 	R_BSP_DrawEntities();
+	R_Shafts_Submit();
 
 	// Draw 3D normal triangles from client DLL (world-space resonance cascade effects, beams)
 	if( FBitSet( RI.rvp.flags, RF_DRAW_WORLD ) && gEngfuncs.pfnDrawNormalTriangles )

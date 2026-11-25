@@ -25,7 +25,7 @@
 #if defined( _WIN32 )
 typedef wchar_t rpathchar_t;
 #define RPATH( s ) L##s
-#define R_PathPrintf R_PathPrintf
+#define R_PathPrintf _snwprintf
 #else
 typedef char rpathchar_t;
 #define RPATH( s ) s

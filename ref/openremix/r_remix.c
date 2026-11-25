@@ -19,6 +19,7 @@
 // Global dispatch table instance and loader state
 remixapi_Interface g_remix;
 ref_remix_state_t  g_remixState;
+ref_remix_ext_t    g_remixExt;
 
 static cvar_t *r_remix_path = NULL;
 
@@ -427,6 +428,12 @@ qboolean Remix_LoadAndInitialize( const char *custom_path )
 
 	// Populate global dispatch table and loader state
 	g_remix = iface;
+	memset( &g_remixExt, 0, sizeof( g_remixExt ));
+	g_remixExt.SetConfigDefault   = (PFN_remixapi_SetConfigDefaultEXT)R_Remix_Symbol( hDll, "remixapi_SetConfigDefaultEXT" );
+	g_remixExt.DrawVolumeShafts   = (PFN_remixapi_DrawVolumeShaftsEXT)R_Remix_Symbol( hDll, "remixapi_DrawVolumeShaftsEXT" );
+	g_remixExt.SpriteLitSupported = (PFN_remixapi_SpriteLitSupportedEXT)R_Remix_Symbol( hDll, "remixapi_SpriteLitSupportedEXT" );
+	gEngfuncs.Con_Printf( "ref_openremix: runtime extensions: config defaults %s, volume shafts %s, lit sprites %s\n",
+	                      g_remixExt.SetConfigDefault ? "yes" : "no", g_remixExt.DrawVolumeShafts ? "yes" : "no", g_remixExt.SpriteLitSupported ? "yes" : "no" );
 	g_remixState.hRemixDll = hDll;
 	g_remixState.isLoaded = true;
 	g_remixState.isStarted = false;

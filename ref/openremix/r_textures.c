@@ -862,18 +862,29 @@ remixapi_MaterialHandle R_Textures_GetFxMaterial( unsigned int texnum )
 	return NULL;
 }
 
-qboolean R_Textures_IsFakeLightShaft( unsigned int texnum )
+qboolean R_Textures_IsShaftTexture( unsigned int texnum )
 {
 	if( texnum == 0 || texnum >= MAX_REMIX_TEXTURES || !g_remixTextures[texnum].registered )
 		return false;
 
-	cvar_t *fog = gEngfuncs.pfnGetCvarPointer( "rt_fog" );
-	if( !fog || fog->value <= 0.0f )
-		return false;
+	// Half-Life's additive light beams: the tram ride's sun shafts, the spinning warning lamps'
+	// beams (c1a3yellow), the rotating searchlights' (fade2)
+	static const char *beams[] = { "c0a0yellow", "c1a3yellow", "fade2" };
+	char baseName[64];
+	R_Textures_GetBaseName( g_remixTextures[texnum].name, baseName, sizeof( baseName ));
+	for( size_t i = 0; i < ARRAYSIZE( beams ); i++ )
+		if( !Q_stricmp( baseName, beams[i] ))
+			return true;
 
 	// XashRT's emissiveMult 0.01 (x rt_xrt_emis = 1): lamps are 0.1 and up
 	xrt_material_t xrtMat;
 	return R_XRT_GetMaterial( g_remixTextures[texnum].name, &xrtMat ) && xrtMat.emissive >= 0.0f && xrtMat.emissive < 2.0f;
+}
+
+qboolean R_Textures_IsFakeLightShaft( unsigned int texnum )
+{
+	cvar_t *fog = gEngfuncs.pfnGetCvarPointer( "rt_fog" );
+	return fog && fog->value > 0.0f && R_Textures_IsShaftTexture( texnum );
 }
 
 /*
