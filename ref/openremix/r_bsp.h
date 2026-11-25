@@ -35,6 +35,7 @@ typedef struct bsp_state_s
 {
 	remixapi_MeshHandle worldMesh;
 	uint64_t            worldMeshHash;
+	uint64_t            worldSceneInstance; // the world as a retained scene instance (0: drawn each frame)
 
 	bsp_submodel_mesh_t submodels[MAX_BSP_SUBMODELS];
 	uint32_t            numSubmodels;
@@ -73,5 +74,8 @@ remixapi_MeshHandle R_BSP_GetSubmodelMesh( model_t *mod, qboolean waterSides, qb
 #ifdef __cplusplus
 }
 #endif
+
+// The retained world instance (a renderer that bakes the map takes it as its static scene), or 0
+uint64_t R_BSP_GetWorldSceneInstance( void );
 
 #endif // R_BSP_H

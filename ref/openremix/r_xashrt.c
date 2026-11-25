@@ -1313,3 +1313,12 @@ void R_XRT_Shutdown( void )
 	s_texEntries = NULL;
 	s_numTexEntries = 0;
 }
+
+uint32_t R_XRT_GetStaticLights( remixapi_LightHandle *out, uint32_t max )
+{
+	uint32_t n = 0;
+	for( int i = 0; i < s_scene.numLights && n < max; i++ )
+		if( s_scene.lights[i] && s_scene.lightStyle[i] == 0 )
+			out[n++] = s_scene.lights[i];
+	return n;
+}

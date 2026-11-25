@@ -518,6 +518,11 @@ void R_BSP_Init( void )
 
 void R_BSP_Teardown( void )
 {
+	// A scene instance goes before its mesh
+	if( g_bspState.worldSceneInstance && g_remixExt.RemoveSceneInstances )
+		g_remixExt.RemoveSceneInstances( &g_bspState.worldSceneInstance, 1 );
+	g_bspState.worldSceneInstance = 0;
+
 	if( g_bspState.worldMesh && g_remix.DestroyMesh )
 	{
 		g_remix.DestroyMesh( g_bspState.worldMesh );
@@ -564,6 +569,29 @@ void R_BSP_NewMap( model_t *worldmodel )
 
 	gEngfuncs.Con_Reportf( "^2ref_openremix: Built static world BLAS for %s (handle %p, hash 0x%llx)^7\n",
 	                       worldmodel->name, (void *)g_bspState.worldMesh, (unsigned long long)worldHash );
+
+	// The world as a retained scene instance: described once, drawn by the runtime every frame,
+	// and the static scene a renderer that bakes the map (Forward+) takes (r_bake.c)
+	if( g_bspState.worldMesh && g_remixExt.AddSceneInstances && g_remixExt.DrawSceneInstances )
+	{
+		remixapi_InstanceIdentityEXT identityExt;
+		memset( &identityExt, 0, sizeof( identityExt ));
+		identityExt.sType          = REMIXAPI_STRUCT_TYPE_INSTANCE_IDENTITY_EXT;
+		identityExt.instanceId     = worldHash ? worldHash : 1ULL;
+		identityExt.classification = REMIXAPI_INSTANCE_STATIC_EXT;
+		identityExt.rasterVisible  = 1;
+
+		remixapi_InstanceInfo instance;
+		memset( &instance, 0, sizeof( instance ));
+		instance.sType         = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO;
+		instance.pNext         = &identityExt;
+		instance.categoryFlags = REMIXAPI_INSTANCE_CATEGORY_BIT_IGNORE_BAKED_LIGHTING;
+		instance.mesh          = g_bspState.worldMesh;
+		instance.transform     = (remixapi_Transform){ .matrix = { { 1.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f, 0.0f } } };
+		instance.doubleSided   = 1;
+		if( g_remixExt.AddSceneInstances( &instance, 1, &g_bspState.worldSceneInstance ) != REMIXAPI_ERROR_CODE_SUCCESS )
+			g_bspState.worldSceneInstance = 0;
+	}
 
 	// 2. Build Submodel Meshes (*1, *2, ...)
 	if( worldmodel->numsubmodels > 1 )
@@ -759,10 +787,24 @@ qboolean R_BSP_AddEntity( cl_entity_t *clent, int type )
 //
 // Rendering & Instancing
 //
+uint64_t R_BSP_GetWorldSceneInstance( void )
+{
+	return g_bspState.worldSceneInstance;
+}
+
 void R_BSP_DrawWorld( void )
 {
 	if( !g_bspState.worldMesh || !g_remix.DrawInstance )
 		return;
+
+	// The retained world: the runtime draws it (and keeps it static in its tables)
+	if( g_bspState.worldSceneInstance && g_remixExt.DrawSceneInstances )
+	{
+		const remixapi_Transform identity = { .matrix = { { 1.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f, 0.0f } } };
+		g_remixExt.DrawSceneInstances( NULL );
+		R_Decals_DrawModel( tr.worldmodel, &identity, g_bspState.worldMeshHash ? g_bspState.worldMeshHash : 1ULL, true );
+		return;
+	}
 
 	// Identity transform in affine 3x4 row-major format
 	remixapi_Transform identityTransform = {

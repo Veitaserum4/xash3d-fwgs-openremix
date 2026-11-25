@@ -433,6 +433,9 @@ qboolean Remix_LoadAndInitialize( const char *custom_path )
 	g_remixExt.DrawVolumeShafts   = (PFN_remixapi_DrawVolumeShaftsEXT)R_Remix_Symbol( hDll, "remixapi_DrawVolumeShaftsEXT" );
 	g_remixExt.SpriteLitSupported = (PFN_remixapi_SpriteLitSupportedEXT)R_Remix_Symbol( hDll, "remixapi_SpriteLitSupportedEXT" );
 	g_remixExt.UpdateMeshVertices = (PFN_remixapi_UpdateMeshVerticesEXT)R_Remix_Symbol( hDll, "remixapi_UpdateMeshVerticesEXT" );
+	g_remixExt.AddSceneInstances    = (PFN_remixapi_AddSceneInstancesEXT)R_Remix_Symbol( hDll, "remixapi_AddSceneInstancesEXT" );
+	g_remixExt.RemoveSceneInstances = (PFN_remixapi_RemoveSceneInstancesEXT)R_Remix_Symbol( hDll, "remixapi_RemoveSceneInstancesEXT" );
+	g_remixExt.DrawSceneInstances   = (PFN_remixapi_DrawSceneInstancesEXT)R_Remix_Symbol( hDll, "remixapi_DrawSceneInstancesEXT" );
 	gEngfuncs.Con_Printf( "ref_openremix: runtime extensions: config defaults %s, volume shafts %s, lit sprites %s\n",
 	                      g_remixExt.SetConfigDefault ? "yes" : "no", g_remixExt.DrawVolumeShafts ? "yes" : "no", g_remixExt.SpriteLitSupported ? "yes" : "no" );
 	g_remixState.hRemixDll = hDll;
@@ -690,6 +693,11 @@ qboolean R_Remix_RouteInput( void )
 	return g_uiOpen;
 }
 #endif
+
+void *R_Remix_GetSymbol( const char *name )
+{
+	return g_remixState.hRemixDll ? (void *)R_Remix_Symbol( g_remixState.hRemixDll, name ) : NULL;
+}
 
 // rt_config <key> <value>: any runtime setting, as the developer UI sets it
 static void R_Remix_Config_Cmd( void )

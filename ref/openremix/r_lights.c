@@ -1013,6 +1013,20 @@ static void R_Lights_SubmitPointDlight( const dlight_t *l, int index, float d_sc
 	}
 }
 
+uint32_t R_Lights_GetStaticHandles( remixapi_LightHandle *out, uint32_t max )
+{
+	uint32_t n = 0;
+	for( uint32_t i = 0; i < g_lights.static_lights_count && n < max; i++ )
+	{
+		const parsed_light_t *l = &g_lights.static_lights[i];
+		if( l->handle && l->style == 0 )
+			out[n++] = l->handle;
+	}
+	if( g_lights.has_sun && g_lights.sun_handle && n < max )
+		out[n++] = g_lights.sun_handle;
+	return n;
+}
+
 /*
 ====================
 Beam lights

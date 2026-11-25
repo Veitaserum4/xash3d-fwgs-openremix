@@ -33,8 +33,13 @@ typedef struct
 	PFN_remixapi_DrawVolumeShaftsEXT      DrawVolumeShafts;
 	PFN_remixapi_SpriteLitSupportedEXT    SpriteLitSupported;
 	PFN_remixapi_UpdateMeshVerticesEXT    UpdateMeshVertices;
+	PFN_remixapi_AddSceneInstancesEXT     AddSceneInstances;
+	PFN_remixapi_RemoveSceneInstancesEXT  RemoveSceneInstances;
+	PFN_remixapi_DrawSceneInstancesEXT    DrawSceneInstances;
 } ref_remix_ext_t;
 extern ref_remix_ext_t g_remixExt;
+// A runtime export outside the interface table, or NULL
+void *R_Remix_GetSymbol( const char *name );
 extern ref_remix_state_t  g_remixState;
 
 qboolean    R_Remix_LoadLibrary( void );

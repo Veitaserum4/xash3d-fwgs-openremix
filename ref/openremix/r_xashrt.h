@@ -47,4 +47,7 @@ void     R_XRT_DrawScene( void );
 }
 #endif
 
+// XashRT's scene lights that never change (no light style), for a baked static scene
+uint32_t R_XRT_GetStaticLights( remixapi_LightHandle *out, uint32_t max );
+
 #endif // R_XASHRT_H

@@ -15,6 +15,7 @@
 #include "r_sky.h"
 #include "r_decals.h"
 #include "r_shafts.h"
+#include "r_bake.h"
 #if !defined( _WIN32 )
 #include <glob.h>
 #endif
@@ -354,6 +355,7 @@ qboolean R_Init( void )
 	R_Sprite_Init();
 	R_Decals_Init();
 	R_Shafts_Init();
+	R_Bake_Init();
 	R_Lights_Init();
 	R_Sky_Init();
 
@@ -421,6 +423,7 @@ void R_NewMap( void )
 	// Teardown previous map geometry & build new static world + submodels
 	// Note: We do NOT clear textures here because Mod_LoadModel loads the map's textures
 	// before calling R_NewMap(). Clearing them here would destroy newly loaded textures.
+	R_Bake_Loading();
 	R_BSP_NewMap( tr.worldmodel );
 	R_StudioNewMap();
 	R_Sprite_NewMap();
@@ -428,6 +431,7 @@ void R_NewMap( void )
 	R_Shafts_NewMap();
 	R_Lights_NewMap( tr.worldmodel ? tr.worldmodel->entities : NULL );
 	R_XRT_NewMap( tr.worldmodel );
+	R_Bake_Publish( tr.worldmodel );
 
 	// Request DXVK / OpenRemix memory compaction and VRAM cleanup
 	if( g_remix.RequestVramCompaction )
@@ -831,6 +835,7 @@ void R_RenderScene( void )
 	// Draw moving and static brush entities (doors, triggers, platforms, grates)
 	R_BSP_DrawEntities();
 	R_Shafts_Submit();
+	R_Bake_Frame();
 
 	// Draw 3D normal triangles from client DLL (world-space resonance cascade effects, beams)
 	if( FBitSet( RI.rvp.flags, RF_DRAW_WORLD ) && gEngfuncs.pfnDrawNormalTriangles )
