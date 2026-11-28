@@ -378,6 +378,15 @@ static remixapi_MeshHandle R_BSP_BuildMeshFromSurfaces( const model_t *mod, int 
 
 		qboolean reverseWinding = ( DotProduct( geomNormal, faceNormal ) < 0.0f );
 
+		// Glass a hair outside its own faces: mappers build it on the faces of what it holds
+		// (c1a0a's water tanks: their end plates, the water brush below), where two surfaces
+		// in one plane would be hit by turns. The glass encloses what it lies on: in front
+		if( isGlass )
+		{
+			for( int i = 0; i < numVerts; i++ )
+				VectorMA( polyPositions[i], 0.1f, faceNormal, polyPositions[i] );
+		}
+
 		// Base vertex offset in current bucket
 		uint32_t baseVertex = b->numVerts;
 
