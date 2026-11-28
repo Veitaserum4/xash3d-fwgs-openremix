@@ -1845,12 +1845,22 @@ static int R_Textures_UploadRGBA( const char *name, uint32_t width, uint32_t hei
 			matInfo.emissiveColorConstant.x = 1.0f;
 			matInfo.emissiveColorConstant.y = 1.0f;
 			matInfo.emissiveColorConstant.z = 1.0f;
-			matInfo.emissiveIntensity       = 10.0f * emisMultiplier;
+			// As bright as what it shows: a panel that is dark throughout (~lab1_comp3f, c1a3's
+			// tripwire emitters, at most 47 of 255) glowed white at a lit screen's strength in the
+			// dark rooms it is in. Screens with content brighter than mid grey keep it
+			float maxLum = 0.0f;
+			for( size_t i = 0; i < (size_t)width * height; i++ )
+				maxLum = Q_max( maxLum, 0.2126f * rgbaData[i * 4 + 0] + 0.7152f * rgbaData[i * 4 + 1] + 0.0722f * rgbaData[i * 4 + 2] );
+			const float dim = Q_min( maxLum / 128.0f, 1.0f );
+			matInfo.emissiveIntensity       = 10.0f * Q_max( dim * dim * dim, 0.02f ) * emisMultiplier;
 			// A toggled sign's lit part, else the brightest texels
 			if( toggle == 0 )
 				matInfo.emissiveTexture = R_Textures_CreateBrightMask( entry, rgbaData, width, height, matInfo.emissiveIntensity, texHash ^ 0x4252494748544D4BULL, maskHashStr, ARRAYSIZE( maskHashStr ) ) ? maskHashStr : hashStr;
 			else
 				matInfo.emissiveTexture = maskHashStr;
+			if( debug && debug->value > 0.0f )
+				gEngfuncs.Con_Printf( "ref_openremix: screen %s: %dx%d max %.0f intensity %.2f mask %s\n", name, width, height, maxLum,
+				                      matInfo.emissiveIntensity, matInfo.emissiveTexture == maskHashStr ? "made" : "albedo" );
 			// Screens glow but light nothing: their light is their few bright texels (indicators,
 			// screen content), as many tiny, intense lights splotching the walls around them and
 			// taking samples from the lamps
