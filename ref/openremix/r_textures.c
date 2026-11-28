@@ -604,6 +604,9 @@ static void R_Textures_DestroyFx( remix_texture_t *entry )
 	if( entry->fxBrightMatHandle && g_remix.DestroyMaterial )
 		g_remix.DestroyMaterial( entry->fxBrightMatHandle );
 	entry->fxBrightMatHandle = NULL;
+	if( entry->fxClampMatHandle && g_remix.DestroyMaterial )
+		g_remix.DestroyMaterial( entry->fxClampMatHandle );
+	entry->fxClampMatHandle = NULL;
 	if( entry->fxTexHandle && g_remix.DestroyTexture )
 		g_remix.DestroyTexture( entry->fxTexHandle );
 	if( entry->emisMatHandle && g_remix.DestroyMaterial )
@@ -683,7 +686,7 @@ static void R_Textures_CreatePaint( remix_texture_t *entry, uint32_t width, uint
 	opaque.sType                 = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_OPAQUE_EXT;
 	opaque.pNext                 = &finish;
 	opaque.roughnessConstant     = 0.03f; // wet: a pool's near-mirror sheen
-	opaque.metallicConstant      = 0.0f;
+	opaque.metallicConstant      = 0.5f; // its reflections take the blood's red rather than staying white
 	opaque.opacityConstant       = 1.0f;
 	opaque.albedoConstant.x      = opaque.albedoConstant.y = opaque.albedoConstant.z = 1.0f;
 	opaque.useDrawCallAlphaState = 1;
@@ -744,6 +747,15 @@ static void R_Textures_CreateFx( remix_texture_t *entry, const char *name, uint3
 		byte m = Q_max( src[0], Q_max( src[1], src[2] ) );
 		// Respect texels the sprite itself marks transparent
 		m = (byte)( ( (uint32_t)m * src[3] ) / 255 );
+		// Its brightness is gamma encoded, the coverage linear: a ray's faint tail (64 of 255) is
+		// 0.05 of the core's light, not a quarter. As a quarter, at the effects' strength, the
+		// ricochet's rays reached the edges of its quad at full brightness, a glowing square
+		m = (byte)( powf( m / 255.0f, 2.2f ) * 255.0f + 0.5f );
+		if( m == 0 )
+		{
+			fx[i * 4 + 0] = fx[i * 4 + 1] = fx[i * 4 + 2] = fx[i * 4 + 3] = 0;
+			continue;
+		}
 
 		if( m == 0 )
 		{
@@ -831,6 +843,12 @@ static void R_Textures_CreateFx( remix_texture_t *entry, const char *name, uint3
 		gEngfuncs.Con_Reportf( S_WARN "ref_openremix: CreateMaterial (fx) failed for %s (code %u)\n", name, (unsigned)err );
 		entry->fxMatHandle = NULL;
 	}
+
+	matInfo.hash      ^= 0x434C414D50000000ULL; // "CLAMP"
+	matInfo.wrapModeU  = 3;
+	matInfo.wrapModeV  = 3;
+	if( g_remix.CreateMaterial( &matInfo, &entry->fxClampMatHandle ) != REMIXAPI_ERROR_CODE_SUCCESS )
+		entry->fxClampMatHandle = NULL;
 }
 
 /*
@@ -956,6 +974,14 @@ remixapi_MaterialHandle R_Textures_GetFxMaterial( unsigned int texnum )
 {
 	if( texnum > 0 && texnum < MAX_REMIX_TEXTURES && g_remixTextures[texnum].registered )
 		return g_remixTextures[texnum].fxMatHandle;
+	return NULL;
+}
+
+// For a sprite quad: clamped at its edges (the repeating one where there is none)
+remixapi_MaterialHandle R_Textures_GetFxSpriteMaterial( unsigned int texnum )
+{
+	if( texnum > 0 && texnum < MAX_REMIX_TEXTURES && g_remixTextures[texnum].registered )
+		return g_remixTextures[texnum].fxClampMatHandle ? g_remixTextures[texnum].fxClampMatHandle : g_remixTextures[texnum].fxMatHandle;
 	return NULL;
 }
 

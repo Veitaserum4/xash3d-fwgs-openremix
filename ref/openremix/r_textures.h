@@ -30,6 +30,9 @@ typedef struct remix_texture_s
 	// Additive sprite variant: alpha = brightness, self-illuminated (beams, glows)
 	remixapi_TextureHandle  fxTexHandle;
 	remixapi_MaterialHandle fxMatHandle;
+	// The same, clamped at the edges: a sprite quad (a repeating texture's other edge, filtered in,
+	// outlined it); beams scroll theirs and keep fxMatHandle
+	remixapi_MaterialHandle fxClampMatHandle;
 	// A brighter copy of the additive variant (sparks, tracers), at fxBrightScale
 	remixapi_MaterialHandle fxBrightMatHandle;
 	float                   fxBrightScale;
@@ -82,6 +85,7 @@ int                     R_Textures_Find( const char *name );
 const char             *R_Textures_GetName( unsigned int texnum );
 remixapi_MaterialHandle R_Textures_GetMaterial( unsigned int texnum );
 remixapi_MaterialHandle R_Textures_GetFxMaterial( unsigned int texnum );
+remixapi_MaterialHandle R_Textures_GetFxSpriteMaterial( unsigned int texnum );
 remixapi_MaterialHandle R_Textures_GetFxMaterialScaled( unsigned int texnum, float scale );
 remixapi_MaterialHandle R_Textures_GetEmissiveMaterial( unsigned int texnum );
 // An additive brush texture XashRT dims to nothing because its lights' fog replaces the shaft it fakes

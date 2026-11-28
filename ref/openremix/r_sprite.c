@@ -605,6 +605,24 @@ void R_DrawSpriteModel( cl_entity_t *e )
 	VectorMA( center, offsetX, v_right, center );
 	VectorMA( center, offsetY, v_up, center );
 
+	// Glow sprites are drawn over everything in GoldSrc (no depth test): a ricochet's flash on a
+	// wall, half inside it, was cut square by the wall here. Brought toward the camera by half its
+	// size, and shrunk to look the same size, it is in front of what it lies on
+	if( e->curstate.rendermode == kRenderGlow )
+	{
+		vec3_t toEye;
+		VectorSubtract( RI.vieworg, center, toEye );
+		const float dist = VectorNormalizeLength( toEye );
+		const float pull = Q_min( 0.5f * Q_max( w, h ), 0.5f * dist );
+		if( dist > 1.0f && pull > 0.0f )
+		{
+			const float shrink = ( dist - pull ) / dist;
+			VectorMA( center, pull, toEye, center );
+			w *= shrink;
+			h *= shrink;
+		}
+	}
+
 	// 3. Construct 3x4 Affine Transform Matrix
 	remixapi_Transform transform;
 	transform.matrix[0][0] = v_right[0] * w;
@@ -654,7 +672,7 @@ void R_DrawSpriteModel( cl_entity_t *e )
 	int rendermode = e->curstate.rendermode;
 	remixapi_MaterialHandle fxMat = NULL;
 	if( rendermode == kRenderTransAdd || rendermode == kRenderGlow )
-		fxMat = R_Textures_GetFxMaterial( (unsigned int)frame->gl_texturenum );
+		fxMat = R_Textures_GetFxSpriteMaterial( (unsigned int)frame->gl_texturenum );
 
 	if( fxMat )
 	{
