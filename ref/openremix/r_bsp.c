@@ -415,7 +415,12 @@ static remixapi_MeshHandle R_BSP_BuildMeshFromSurfaces( const model_t *mod, int 
 		// Glass a hair outside its own faces: mappers build it on the faces of what it holds
 		// (c1a0a's water tanks: their end plates, the water brush below), where two surfaces
 		// in one plane would be hit by turns. The glass encloses what it lies on: in front
-		if( isGlass )
+		// Brush entities and cutouts too: c1a1d's ladders are func_walls on the wall, their back
+		// faces (generic46, dark red) in the wall's plane facing into it, culled by the GL renderer
+		// but hit by turns with the wall here (red teeth flickering through the rungs). A hair out
+		// along its own normal, a face against a wall is behind it and one on a wall in front
+		if( isGlass || ( surfTexture && surfTexture->name[0] == '{' ) ||
+		    ( mod != tr.worldmodel && !FBitSet( surf->flags, SURF_DRAWTURB | SURF_DRAWSKY )))
 		{
 			for( int i = 0; i < numVerts; i++ )
 				VectorMA( polyPositions[i], 0.1f, faceNormal, polyPositions[i] );

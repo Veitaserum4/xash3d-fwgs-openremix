@@ -702,8 +702,16 @@ void *R_Remix_GetSymbol( const char *name )
 // rt_aimtex: the texture of the brush surface under the crosshair, for reports of how one renders
 static void R_Remix_AimTex_Cmd( void )
 {
-	vec3_t end;
-	VectorMA( RI.vieworg, 8192.0f, RI.vforward, end );
+	// rt_aimtex [right up]: degrees off the crosshair
+	vec3_t dir, end;
+	VectorCopy( RI.vforward, dir );
+	if( gEngfuncs.Cmd_Argc() >= 3 )
+	{
+		VectorMA( dir, tanf( DEG2RAD( Q_atof( gEngfuncs.Cmd_Argv( 1 )))), RI.vright, dir );
+		VectorMA( dir, tanf( DEG2RAD( Q_atof( gEngfuncs.Cmd_Argv( 2 )))), RI.vup, dir );
+	}
+	VectorNormalize( dir );
+	VectorMA( RI.vieworg, 8192.0f, dir, end );
 	pmtrace_t *tr = gEngfuncs.PM_TraceLine( RI.vieworg, end, PM_STUDIO_IGNORE, 2, -1 );
 	msurface_t *surf = tr ? gEngfuncs.EV_TraceSurface( tr->ent, RI.vieworg, end ) : NULL;
 	if( !surf || !surf->texinfo || !surf->texinfo->texture )

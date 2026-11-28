@@ -682,7 +682,7 @@ static void R_Textures_CreatePaint( remix_texture_t *entry, uint32_t width, uint
 	memset( &opaque, 0, sizeof( opaque ));
 	opaque.sType                 = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_OPAQUE_EXT;
 	opaque.pNext                 = &finish;
-	opaque.roughnessConstant     = 0.15f; // wet
+	opaque.roughnessConstant     = 0.03f; // wet: a pool's near-mirror sheen
 	opaque.metallicConstant      = 0.0f;
 	opaque.opacityConstant       = 1.0f;
 	opaque.albedoConstant.x      = opaque.albedoConstant.y = opaque.albedoConstant.z = 1.0f;
