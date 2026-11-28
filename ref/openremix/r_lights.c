@@ -302,7 +302,7 @@ void R_Lights_Init( void )
 		rt_emis            = gEngfuncs.Cvar_Get( "rt_emis", "1.0", FCVAR_ARCHIVE, "Texture light emission multiplier" );
 		rt_fog             = gEngfuncs.Cvar_Get( "rt_fog", "1", FCVAR_ARCHIVE, "Enable OpenRemix path-traced volumetric fog" );
 		rt_fog_distance    = gEngfuncs.Cvar_Get( "rt_fog_distance", "2000.0", FCVAR_ARCHIVE, "Volumetric fog sight distance in meters" );
-		rt_fog_scattering  = gEngfuncs.Cvar_Get( "rt_fog_scattering", "0.05", FCVAR_ARCHIVE, "Volumetric fog light scattering multiplier" );
+		rt_fog_scattering  = gEngfuncs.Cvar_Get( "rt_fog_scattering", "1", FCVAR_ARCHIVE, "Glow of lights in the volumetric fog (OpenRemix's Light glow)" );
 
 		// Register client compatibility variables so game client does not warn each frame
 		_rt_labcoat        = gEngfuncs.Cvar_Get( "_rt_labcoat", "0", 0, "Internal labcoat player model state" );
@@ -512,14 +512,8 @@ void R_Lights_UpdateVolumetrics( void )
 
 	if( rt_fog && rt_fog->value > 0 )
 	{
+		// The glow of lights in it (volumetricScattering) is the profile's: the overlay's Light glow
 		g_remix.SetConfigVariable( "rtx.native.pathtrace.volumetrics", "1" );
-
-		if( rt_fog_scattering )
-		{
-			char scatBuf[32];
-			Q_snprintf( scatBuf, sizeof( scatBuf ), "%.2f", rt_fog_scattering->value );
-			g_remix.SetConfigVariable( "rtx.native.pathtrace.volumetricScattering", scatBuf );
-		}
 	}
 	else
 	{

@@ -64,7 +64,7 @@ static const struct { const char *key, *value; } s_xashDefaults[] =
 	{ "rtx.native.pathtrace.exposure",       "0.27" },
 	{ "rtx.native.pathtrace.bloomIntensity", "0.11" },
 	{ "rtx.native.pathtrace.bloomRadius",    "0.43" },
-	{ "rtx.native.pathtrace.orca",           "1" },
+	{ "rtx.native.pathtrace.orca",           "0" }, // its light cache flickered and went splotchy as the camera moved
 	{ "rtx.native.pathtrace.contrast",       "1" },
 	{ "rtx.native.pathtrace.contrastAmount", "1.41" },
 	{ "rtx.native.pathtrace.volumetrics",              "1" },
@@ -210,11 +210,18 @@ static void R_Settings_Sync( void )
 	for( size_t i = 0; i < ARRAYSIZE( s_fogCvars ); i++ )
 	{
 		cvar_t *c = gEngfuncs.pfnGetCvarPointer( s_fogCvars[i] );
-		if( c && Q_strcmp( c->string, s_fogApplied[i] ) )
+		if( !c || !Q_strcmp( c->string, s_fogApplied[i] ) )
+			continue;
+		Q_strncpy( s_fogApplied[i], c->string, sizeof( s_fogApplied[i] ) );
+		// The menu's fog scattering is the overlay's Light glow: set only when it is the one moved,
+		// so a change to the other fog settings leaves the profile's glow alone
+		if( !Q_strcmp( s_fogCvars[i], "rt_fog_scattering" ))
 		{
-			Q_strncpy( s_fogApplied[i], c->string, sizeof( s_fogApplied[i] ) );
-			fogChanged = true;
+			if( g_remix.SetConfigVariable )
+				g_remix.SetConfigVariable( "rtx.native.pathtrace.volumetricScattering", c->string );
+			continue;
 		}
+		fogChanged = true;
 	}
 	if( fogChanged )
 		R_Lights_UpdateVolumetrics();
