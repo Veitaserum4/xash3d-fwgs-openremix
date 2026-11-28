@@ -1054,6 +1054,112 @@ remixapi_MaterialHandle R_Textures_GetMaterial( unsigned int texnum )
 }
 
 /*
+ * Texture lights
+
+GoldSrc's maps were lit partly by their light textures: the compiler gave the textures listed
+in lights.rad a brightness, and their faces lit the level. The list is not in the game files, so
+the textures are recognised by themselves, for any game or mod: Valve's, Gearbox's and most
+mappers' light textures are named "~..." (the emitting copy of a texture; the copy without the
+tilde, "light2a", is the same lamp switched off or broken). The runtime makes lights of glowing
+surfaces itself, in the path tracer and the Forward+ bake alike: a light texture only has to glow.
+*/
+typedef enum
+{
+	TEXLIGHT_NONE,
+	TEXLIGHT_SCREEN,  // computer screens, panels, indicators: a faint glow
+	TEXLIGHT_FIXTURE, // lamps: they light the room
+} texlight_kind_t;
+
+static qboolean R_Textures_NameIsLight( const char *name )
+{
+	if( strstr( name, "light" ) || strstr( name, "lght" ) || strstr( name, "lgt" ) || strstr( name, "lite" ) ||
+	    strstr( name, "lamp" ) || strstr( name, "spot" ))
+		return true;
+	// Tram and train lights: trn_lt1, ba_trn_lt1
+	for( const char *p = strstr( name, "_lt" ); p; p = strstr( p + 1, "_lt" ))
+		if( p[3] >= '0' && p[3] <= '9' )
+			return true;
+	return false;
+}
+
+// A tilde texture with no lamp in its name is one when much of it is bright: either very bright
+// (white ceiling panels, ~generic65) or far brighter than the rest (domes in a dark frame,
+// ~generic86r). Panels and screens are lit in a small part (indicators, screen content) or evenly
+// grey (wall panels, ~c2a4_w2)
+static qboolean R_Textures_LooksLikeLamp( const byte *rgba, uint32_t width, uint32_t height )
+{
+	const size_t numPixels = (size_t)width * height;
+	if( !rgba || !numPixels )
+		return false;
+
+	float maxLum = 0.0f, sum = 0.0f;
+	for( size_t i = 0; i < numPixels; i++ )
+	{
+		const float lum = 0.2126f * rgba[i * 4 + 0] + 0.7152f * rgba[i * 4 + 1] + 0.0722f * rgba[i * 4 + 2];
+		maxLum = Q_max( maxLum, lum );
+		sum += lum;
+	}
+	float brightSum = 0.0f;
+	size_t bright = 0;
+	for( size_t i = 0; i < numPixels; i++ )
+	{
+		const float lum = 0.2126f * rgba[i * 4 + 0] + 0.7152f * rgba[i * 4 + 1] + 0.0722f * rgba[i * 4 + 2];
+		if( lum > 0.55f * maxLum )
+		{
+			brightSum += lum;
+			bright++;
+		}
+	}
+	if( !bright )
+		return false;
+
+	const float coverage = (float)bright / numPixels;
+	const float brightMean = brightSum / bright, mean = sum / numPixels;
+	if( coverage < 0.25f )
+		return false;
+	return brightMean >= 165.0f || ( coverage >= 0.28f && brightMean >= 110.0f && brightMean >= 1.9f * mean );
+}
+
+static texlight_kind_t R_Textures_LightKind( const char *baseName, const byte *rgba, uint32_t width, uint32_t height )
+{
+	// Without an animation frame ("+0", "+a", "-1") or render-mode prefix ("{", "!"), lowercase
+	char name[64];
+	const char *s = baseName;
+	// "+a".."+j": a toggled texture's other state, for lamps the switched off one (darker)
+	const qboolean altFrame = s[0] == '+' && (( s[1] >= 'a' && s[1] <= 'j' ) || ( s[1] >= 'A' && s[1] <= 'J' ));
+	if(( s[0] == '+' || s[0] == '-' ) && s[1] )
+		s += 2;
+	while( *s == '{' || *s == '!' )
+		s++;
+	Q_strncpy( name, s, sizeof( name ));
+	for( char *p = name; *p; p++ )
+		if( *p >= 'A' && *p <= 'Z' )
+			*p += 'a' - 'A';
+
+	if( name[0] == '~' )
+	{
+		// A lamp's other state is lit only if it looks it (an alarm's second colour, not "off")
+		if(( R_Textures_NameIsLight( name + 1 ) && !altFrame ) || R_Textures_LooksLikeLamp( rgba, width, height ))
+			return TEXLIGHT_FIXTURE;
+		return TEXLIGHT_SCREEN;
+	}
+
+	if( R_Textures_NameIsLight( name ))
+	{
+		// The unlit copies of the tilde lamps (light2a, gymlight) and dead ones
+		if( !Q_strncmp( name, "light", 5 ) && name[5] >= '0' && name[5] <= '9' )
+			return TEXLIGHT_NONE;
+		if( !Q_strcmp( name, "gymlight" ) || strstr( name, "dead" ) || strstr( name, "broke" ) || strstr( name, "_off" ))
+			return TEXLIGHT_NONE;
+		return TEXLIGHT_FIXTURE; // skkylite, litepanel1, tech_lite1, emerglight
+	}
+
+	if( strstr( name, "scrn" ) || strstr( name, "comp" ) || strstr( name, "crt" ))
+		return TEXLIGHT_SCREEN;
+	return TEXLIGHT_NONE;
+}
+
+/*
  * R_Textures_CreateBrightMask - Emission mask for emissive textures with no authored mask:
  * the texture's own colour where it is near its brightest (lamp panels, lit screen
  * content), fading to black below (fixture frames, bezels, the surrounding wall)
@@ -1538,7 +1644,9 @@ static int R_Textures_UploadRGBA( const char *name, uint32_t width, uint32_t hei
 	matInfo.wrapModeU     = 1; // Repeat
 	matInfo.wrapModeV     = 1; // Repeat
 
-	if( !entry->isGlass && !waterBody && R_XRT_Active() )
+	// XashRT's material list covers Half-Life's textures: its entries decide. Other textures (Blue
+	// Shift's and Opposing Force's, mods') are recognised as below, as without XashRT
+	if( !entry->isGlass && !waterBody && R_XRT_Active() && ( hasXrt || R_XRT_GetReplacementTexture( name, "_e", xrtEmissive, ARRAYSIZE( xrtEmissive ))))
 	{
 		// XashRT: emissiveMult / texture lights, masked by the _e map when one exists
 		qboolean hasEmissiveMap = R_XRT_GetReplacementTexture( name, "_e", xrtEmissive, ARRAYSIZE( xrtEmissive ) );
@@ -1569,29 +1677,13 @@ static int R_Textures_UploadRGBA( const char *name, uint32_t width, uint32_t hei
 	}
 	else if( !entry->isGlass && !waterBody )
 	{
-		// Detect light fixtures and screens to enable self-illumination emission in the path tracer
-		char lowerBase[64];
-		Q_strncpy( lowerBase, baseName, sizeof( lowerBase ) );
-		for( char *p = lowerBase; *p; p++ )
-		{
-			if( *p >= 'A' && *p <= 'Z' )
-				*p += ( 'a' - 'A' );
-		}
-
-		qboolean isLightFixture = false;
-		qboolean isScreen = false;
-
-		if( strstr( lowerBase, "light" ) || strstr( lowerBase, "lght" ) ||
-		    strstr( lowerBase, "spot" ) || strstr( lowerBase, "lamp" ) ||
-		    strstr( lowerBase, "fifts_lgt" ) || strstr( lowerBase, "fifties_lgt" ) )
-		{
-			isLightFixture = true;
-		}
-		else if( strstr( lowerBase, "~" ) || strstr( lowerBase, "scrn" ) ||
-		         strstr( lowerBase, "comp" ) || strstr( lowerBase, "crt" ) )
-		{
-			isScreen = true;
-		}
+		// Light textures (see R_Textures_LightKind): lamps light the room, screens glow faintly
+		const texlight_kind_t kind = R_Textures_LightKind( baseName, rgbaData, width, height );
+		const qboolean isLightFixture = kind == TEXLIGHT_FIXTURE;
+		const qboolean isScreen = kind == TEXLIGHT_SCREEN;
+		cvar_t *debug = gEngfuncs.pfnGetCvarPointer( "rt_debug" );
+		if( debug && debug->value > 0.0f && kind != TEXLIGHT_NONE )
+			gEngfuncs.Con_Printf( "ref_openremix: texture light %s: %s\n", name, isLightFixture ? "lamp" : "screen" );
 
 		if( isLightFixture && emisMultiplier > 0.0f )
 		{
