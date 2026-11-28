@@ -1230,6 +1230,115 @@ static qboolean R_Textures_CreateBrightMask( remix_texture_t *entry, const byte 
 }
 
 /*
+ * R_Textures_CreateToggleMask - Emission mask of a toggled texture ("+0~name" with "+a~name"):
+ * what this state lights that the other does not. A lit sign's letters (+0~fifties_cau: red
+ * letters, dark in +a, on a white plate) are not its brightest texels; the plate is.
+ * Returns 1 with the mask made, -1 when this state lights nothing (the off one), 0 when the
+ * texture has no other state to compare with
+ */
+// A toggled tilde texture's other state: "+0~name" for "+a~name" and back (map textures are named
+// "#maps/<map>.bsp:+0~name.mip"). False when the name is not one
+static qboolean R_Textures_ToggleSibling( const char *name, char *out, size_t outLen )
+{
+	Q_strncpy( out, name, outLen );
+	char *frame = NULL;
+	for( char *p = out; p[0] && p[1] && p[2]; p++ )
+		if( p[0] == '+' && p[2] == '~' )
+			frame = p + 1;
+	if( !frame )
+		return false;
+	if( *frame >= '0' && *frame <= '9' )
+		*frame = 'a' + ( *frame - '0' );
+	else if( *frame >= 'a' && *frame <= 'j' )
+		*frame = '0' + ( *frame - 'a' );
+	else if( *frame >= 'A' && *frame <= 'J' )
+		*frame = '0' + ( *frame - 'A' );
+	else
+		return false;
+	return true;
+}
+
+// The loaded texture of that name that kept its pixels (map and model textures), or 0
+static int R_Textures_FindWithPixels( const char *name )
+{
+	for( int i = 1; i < MAX_REMIX_TEXTURES; i++ )
+	{
+		const remix_texture_t *e = &g_remixTextures[i];
+		if( e->registered && e->pixels && e->pixelsName && !Q_stricmp( e->pixelsName, name ))
+			return i;
+	}
+	return 0;
+}
+
+static int R_Textures_CreateToggleMask( remix_texture_t *entry, const char *name, const byte *rgba, uint32_t width, uint32_t height,
+                                        uint64_t hash, rpathchar_t *out, size_t outLen )
+{
+	char sibling[256];
+	if( !g_remix.CreateTexture || !rgba || !R_Textures_ToggleSibling( name, sibling, sizeof( sibling )))
+		return 0;
+
+	// The other state as the map loaded it: only a state the map uses (a WAD may hold one for a
+	// texture the map animates through +0..+3 instead, whose frames would then glow unlike each
+	// other). Whichever state loads first is remade when the other one does (R_Textures_UploadRGBA)
+	const int loaded = R_Textures_FindWithPixels( sibling );
+	if( loaded <= 0 || g_remixTextures[loaded].width != width || g_remixTextures[loaded].height != height )
+		return 0;
+	const byte *other = g_remixTextures[loaded].pixels;
+
+	const size_t numPixels = (size_t)width * height;
+	float maxDiff = 0.0f;
+	for( size_t i = 0; i < numPixels; i++ )
+	{
+		float d = 0.2126f * ( rgba[i * 4 + 0] - other[i * 4 + 0] ) + 0.7152f * ( rgba[i * 4 + 1] - other[i * 4 + 1] ) +
+		          0.0722f * ( rgba[i * 4 + 2] - other[i * 4 + 2] );
+		maxDiff = Q_max( maxDiff, d );
+	}
+
+	int result = -1;
+	byte *mask = maxDiff >= 24.0f ? (byte *)Mem_Malloc( r_temppool, numPixels * 4 ) : NULL;
+	if( mask )
+	{
+		const float lo = 0.15f * maxDiff, hi = 0.45f * maxDiff;
+		for( size_t i = 0; i < numPixels; i++ )
+		{
+			float d = 0.2126f * ( rgba[i * 4 + 0] - other[i * 4 + 0] ) + 0.7152f * ( rgba[i * 4 + 1] - other[i * 4 + 1] ) +
+			          0.0722f * ( rgba[i * 4 + 2] - other[i * 4 + 2] );
+			float t = bound( 0.0f, ( d - lo ) / ( hi - lo ), 1.0f );
+			t = t * t * ( 3.0f - 2.0f * t );
+			for( int c = 0; c < 3; c++ )
+				mask[i * 4 + c] = (byte)( rgba[i * 4 + c] * t );
+			mask[i * 4 + 3] = 255;
+		}
+
+		remixapi_TextureInfo info;
+		memset( &info, 0, sizeof( info ) );
+		info.sType     = REMIXAPI_STRUCT_TYPE_TEXTURE_INFO;
+		info.hash      = hash;
+		info.width     = width;
+		info.height    = height;
+		info.depth     = 1;
+		info.mipLevels = 1;
+		info.format    = REMIXAPI_FORMAT_R8G8B8A8_UNORM;
+		info.data      = mask;
+		info.dataSize  = (uint64_t)numPixels * 4;
+
+		if( entry->lumaTexHandle && g_remix.DestroyTexture )
+			g_remix.DestroyTexture( entry->lumaTexHandle );
+		entry->lumaTexHandle = NULL;
+
+		result = 0;
+		if( g_remix.CreateTexture( &info, &entry->lumaTexHandle ) == REMIXAPI_ERROR_CODE_SUCCESS )
+		{
+			R_PathPrintf( out, outLen, RPATH( "0x%llx" ), (unsigned long long)hash );
+			result = 1;
+		}
+		Mem_Free( mask );
+	}
+
+	return result;
+}
+
+/*
  * Upload RGBA pixel data to OpenRemix and construct Material
  */
 // A free texture slot, or 0 when every one is in use. Slots are reused once freed: a counter
@@ -1692,11 +1801,33 @@ static int R_Textures_UploadRGBA( const char *name, uint32_t width, uint32_t hei
 	{
 		// Light textures (see R_Textures_LightKind): lamps light the room, screens glow faintly
 		const texlight_kind_t kind = R_Textures_LightKind( baseName, rgbaData, width, height );
-		const qboolean isLightFixture = kind == TEXLIGHT_FIXTURE;
-		const qboolean isScreen = kind == TEXLIGHT_SCREEN;
+		// A toggled texture ("+0~name" and "+a~name") lights what its other state does not: nothing
+		// in the off state, and a sign's letters rather than its plate (+0~fifties_cau, the white
+		// plate looking like a lamp's panel). Lamps keep their brightest texels
+		const int toggle = kind != TEXLIGHT_NONE && emisMultiplier > 0.0f ?
+			R_Textures_CreateToggleMask( entry, name, rgbaData, width, height, texHash ^ 0x544F47474C454D4BULL, maskHashStr, ARRAYSIZE( maskHashStr )) : 0;
+		qboolean isLightFixture = kind == TEXLIGHT_FIXTURE && toggle >= 0;
+		qboolean isScreen = kind == TEXLIGHT_SCREEN && toggle >= 0;
+		if( isLightFixture && toggle > 0 )
+		{
+			const char *s = baseName + 2; // past "+0"
+			while( *s == '{' || *s == '!' || *s == '~' )
+				s++;
+			char lower[64];
+			Q_strncpy( lower, s, sizeof( lower ));
+			for( char *p = lower; *p; p++ )
+				if( *p >= 'A' && *p <= 'Z' )
+					*p += 'a' - 'A';
+			if( !R_Textures_NameIsLight( lower ))
+			{
+				isLightFixture = false;
+				isScreen = true;
+			}
+		}
 		cvar_t *debug = gEngfuncs.pfnGetCvarPointer( "rt_debug" );
 		if( debug && debug->value > 0.0f && kind != TEXLIGHT_NONE )
-			gEngfuncs.Con_Printf( "ref_openremix: texture light %s: %s\n", name, isLightFixture ? "lamp" : "screen" );
+			gEngfuncs.Con_Printf( "ref_openremix: texture light %s: %s%s\n", name, isLightFixture ? "lamp" : isScreen ? "screen" : "off",
+			                      toggle > 0 ? " (lit part of its toggle)" : "" );
 
 		if( isLightFixture && emisMultiplier > 0.0f )
 		{
@@ -1715,7 +1846,11 @@ static int R_Textures_UploadRGBA( const char *name, uint32_t width, uint32_t hei
 			matInfo.emissiveColorConstant.y = 1.0f;
 			matInfo.emissiveColorConstant.z = 1.0f;
 			matInfo.emissiveIntensity       = 10.0f * emisMultiplier;
-			matInfo.emissiveTexture         = R_Textures_CreateBrightMask( entry, rgbaData, width, height, matInfo.emissiveIntensity, texHash ^ 0x4252494748544D4BULL, maskHashStr, ARRAYSIZE( maskHashStr ) ) ? maskHashStr : hashStr;
+			// A toggled sign's lit part, else the brightest texels
+			if( toggle == 0 )
+				matInfo.emissiveTexture = R_Textures_CreateBrightMask( entry, rgbaData, width, height, matInfo.emissiveIntensity, texHash ^ 0x4252494748544D4BULL, maskHashStr, ARRAYSIZE( maskHashStr ) ) ? maskHashStr : hashStr;
+			else
+				matInfo.emissiveTexture = maskHashStr;
 			// Screens glow but light nothing: their light is their few bright texels (indicators,
 			// screen content), as many tiny, intense lights splotching the walls around them and
 			// taking samples from the lamps
@@ -1845,6 +1980,20 @@ static int R_Textures_UploadRGBA( const char *name, uint32_t width, uint32_t hei
 		}
 		else
 			R_Textures_FreePixels( entry );
+	}
+
+	// A toggled texture's other state, loaded before this one, made its emission without it
+	// (R_Textures_CreateToggleMask): remade now that both are here
+	{
+		char sibling[256];
+		const int other = R_Textures_ToggleSibling( name, sibling, sizeof( sibling )) ? R_Textures_FindWithPixels( sibling ) : 0;
+		if( other > 0 && other != texnum && g_remixTextures[other].matHandle )
+		{
+			remix_texture_t *o = &g_remixTextures[other];
+			s_rebuildTexnum = other;
+			R_Textures_UploadRGBA( o->pixelsName, o->width, o->height, o->pixels, o->flags );
+			s_rebuildTexnum = 0;
+		}
 	}
 
 	// 3. Register with 2D UI system so HUD and menus can draw this texture

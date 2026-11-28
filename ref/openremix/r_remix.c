@@ -699,6 +699,22 @@ void *R_Remix_GetSymbol( const char *name )
 	return g_remixState.hRemixDll ? (void *)R_Remix_Symbol( g_remixState.hRemixDll, name ) : NULL;
 }
 
+// rt_aimtex: the texture of the brush surface under the crosshair, for reports of how one renders
+static void R_Remix_AimTex_Cmd( void )
+{
+	vec3_t end;
+	VectorMA( RI.vieworg, 8192.0f, RI.vforward, end );
+	pmtrace_t *tr = gEngfuncs.PM_TraceLine( RI.vieworg, end, PM_STUDIO_IGNORE, 2, -1 );
+	msurface_t *surf = tr ? gEngfuncs.EV_TraceSurface( tr->ent, RI.vieworg, end ) : NULL;
+	if( !surf || !surf->texinfo || !surf->texinfo->texture )
+	{
+		gEngfuncs.Con_Printf( "rt_aimtex: no brush surface under the crosshair\n" );
+		return;
+	}
+	gEngfuncs.Con_Printf( "rt_aimtex: %s (%dx%d)\n", surf->texinfo->texture->name,
+		surf->texinfo->texture->width, surf->texinfo->texture->height );
+}
+
 // rt_config <key> <value>: any runtime setting, as the developer UI sets it
 static void R_Remix_Config_Cmd( void )
 {
@@ -775,6 +791,7 @@ qboolean R_Remix_Startup( void *hwnd )
 	{
 		gEngfuncs.Cmd_AddCommand( "openremix_menu", R_Remix_ToggleUI_Cmd, "Toggle OpenRemix Developer UI (F12)" );
 		gEngfuncs.Cmd_AddCommand( "rt_config", R_Remix_Config_Cmd, "Set an OpenRemix setting: rt_config <key> <value> (rtx.native.backend forwardplus)" );
+		gEngfuncs.Cmd_AddCommand( "rt_aimtex", R_Remix_AimTex_Cmd, "Print the texture of the surface under the crosshair" );
 	}
 
 	g_remixState.isStarted = true;
