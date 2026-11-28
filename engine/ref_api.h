@@ -359,6 +359,7 @@ typedef enum
 	PARM_GET_DLIGHTS_PTR = -21,
 	PARM_GET_ELIGHTS_PTR = -22,
 	PARM_GET_STUDIO_HDR = -23, // current m_pStudioHeader in renderer
+	PARM_LOCAL_WEAPONS  = -24, // cl.local.weapons (Half-Life's suit is bit 31)
 
 	// implemented by ref_dll
 

@@ -1009,6 +1009,23 @@ static model_t *R_StudioSetupPlayerModel( int index )
 	player_info_t *info = gEngfuncs.pfnPlayerInfo( index );
 	player_model_t *state = &g_studio.player_models[index];
 
+	// Playing alone, the player is the game's own (models/player.mdl: Gordon in his HEV suit,
+	// each game's protagonist in its own), not the multiplayer model chosen in the options
+	if( index == gp_cl->playernum && ENGINE_GET_PARM( PARM_SINGLEPLAYER_GAME ))
+	{
+		// Looked up each time (the engine's known models: cheap), as models are freed between maps
+		static int s_spModelExists = -1;
+		if( s_spModelExists < 0 )
+			s_spModelExists = gEngfuncs.fsapi && gEngfuncs.fsapi->FileExists( "models/player.mdl", false ) ? 1 : 0;
+		model_t *spModel = s_spModelExists ? (model_t *)gEngfuncs.Mod_ForName( "models/player.mdl", false, true ) : NULL;
+		if( spModel )
+		{
+			state->name[0] = 0; // the multiplayer model is looked up again if this one is not used
+			state->model = spModel;
+			return spModel;
+		}
+	}
+
 	if( info && info->model[0] )
 	{
 		if( Q_strcmp( state->name, info->model ) )
@@ -1463,6 +1480,12 @@ void R_DrawPlayerBody( void )
 		return;
 
 	if( ENGINE_GET_PARM( PARM_THIRDPERSON ) || ENGINE_GET_PARM( PARM_LOCAL_HEALTH ) <= 0 || !CL_IsViewEntityLocalPlayer() )
+		return;
+
+	// Playing alone, the body is the HEV suit's (models/player.mdl): before the suit there is
+	// no model of the player, so no body, as in the game
+	#define WEAPON_SUIT_BIT ( 1u << 31 )
+	if( ENGINE_GET_PARM( PARM_SINGLEPLAYER_GAME ) && !( (uint32_t)ENGINE_GET_PARM( PARM_LOCAL_WEAPONS ) & WEAPON_SUIT_BIT ))
 		return;
 
 	cl_entity_t *e = CL_GetEntityByIndex( gp_cl->playernum + 1 );
