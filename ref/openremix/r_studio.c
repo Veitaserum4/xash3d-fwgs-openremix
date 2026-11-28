@@ -7,6 +7,7 @@
 #include "r_studio.h"
 #include "r_remix.h"
 #include "r_studioint.h"
+#include "r_xashrt.h"
 
 // Set while R_DrawPlayerBody draws the local player's body (reflection-only instances)
 static qboolean s_drawingPlayerBody = false;
@@ -998,6 +999,43 @@ int R_StudioDrawModel( int flags )
 
 /*
 ====================
+R_StudioSinglePlayerModel
+
+Playing alone, the player is the game's own, not the multiplayer model chosen in the options:
+in the HEV suit models/player.mdl (Gordon; each game's protagonist in its own). Before the
+suit the game has no model of him; XashRT's content has one (Gordon in his shirt, with the
+player's animations), used when it is installed. NULL: none (no body in reflections)
+====================
+*/
+#define WEAPON_SUIT_BIT ( 1u << 31 )
+#define XRT_SUITLESS_PLAYER "rt/valve/models_rt/gordon_scientist.mdl" // found from the game's root
+
+static model_t *R_StudioSinglePlayerModel( void )
+{
+	static int s_exists[2] = { -1, -1 };
+	const qboolean suit = ( (uint32_t)ENGINE_GET_PARM( PARM_LOCAL_WEAPONS ) & WEAPON_SUIT_BIT ) != 0;
+	const char *name = suit ? "models/player.mdl" : R_XRT_Active() ? XRT_SUITLESS_PLAYER : NULL;
+	if( !name )
+		return NULL;
+
+	// Looked up each time (the engine's known models: cheap), as models are freed between maps
+	int *exists = &s_exists[suit ? 1 : 0];
+	if( *exists < 0 )
+		*exists = gEngfuncs.fsapi && gEngfuncs.fsapi->FileExists( name, false ) ? 1 : 0;
+	model_t *model = *exists ? (model_t *)gEngfuncs.Mod_ForName( name, false, true ) : NULL;
+
+	static const char *s_lastName;
+	cvar_t *debug = gEngfuncs.pfnGetCvarPointer( "rt_debug" );
+	if( debug && debug->value > 0.0f && s_lastName != ( model ? name : NULL ))
+	{
+		s_lastName = model ? name : NULL;
+		gEngfuncs.Con_Printf( "ref_openremix: player model %s\n", model ? name : "none" );
+	}
+	return model;
+}
+
+/*
+====================
 R_StudioSetupPlayerModel
 ====================
 */
@@ -1009,15 +1047,9 @@ static model_t *R_StudioSetupPlayerModel( int index )
 	player_info_t *info = gEngfuncs.pfnPlayerInfo( index );
 	player_model_t *state = &g_studio.player_models[index];
 
-	// Playing alone, the player is the game's own (models/player.mdl: Gordon in his HEV suit,
-	// each game's protagonist in its own), not the multiplayer model chosen in the options
 	if( index == gp_cl->playernum && ENGINE_GET_PARM( PARM_SINGLEPLAYER_GAME ))
 	{
-		// Looked up each time (the engine's known models: cheap), as models are freed between maps
-		static int s_spModelExists = -1;
-		if( s_spModelExists < 0 )
-			s_spModelExists = gEngfuncs.fsapi && gEngfuncs.fsapi->FileExists( "models/player.mdl", false ) ? 1 : 0;
-		model_t *spModel = s_spModelExists ? (model_t *)gEngfuncs.Mod_ForName( "models/player.mdl", false, true ) : NULL;
+		model_t *spModel = R_StudioSinglePlayerModel();
 		if( spModel )
 		{
 			state->name[0] = 0; // the multiplayer model is looked up again if this one is not used
@@ -1482,10 +1514,8 @@ void R_DrawPlayerBody( void )
 	if( ENGINE_GET_PARM( PARM_THIRDPERSON ) || ENGINE_GET_PARM( PARM_LOCAL_HEALTH ) <= 0 || !CL_IsViewEntityLocalPlayer() )
 		return;
 
-	// Playing alone, the body is the HEV suit's (models/player.mdl): before the suit there is
-	// no model of the player, so no body, as in the game
-	#define WEAPON_SUIT_BIT ( 1u << 31 )
-	if( ENGINE_GET_PARM( PARM_SINGLEPLAYER_GAME ) && !( (uint32_t)ENGINE_GET_PARM( PARM_LOCAL_WEAPONS ) & WEAPON_SUIT_BIT ))
+	// Playing alone without a model of the player (before the suit, without XashRT): no body
+	if( ENGINE_GET_PARM( PARM_SINGLEPLAYER_GAME ) && !R_StudioSinglePlayerModel())
 		return;
 
 	cl_entity_t *e = CL_GetEntityByIndex( gp_cl->playernum + 1 );
