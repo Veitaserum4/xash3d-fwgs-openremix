@@ -55,45 +55,83 @@ static void R_BSP_GetEdgePosition( const model_t *mod, const msurface_t *fa, int
 }
 
 //
-// Collinear Point Elimination for BSP Convex Polygons
+// Drops repeated corners (zero-length edges) of a BSP face
 //
-static int R_BSP_EliminateCollinear( int numVerts, vec3_t *polyPositions )
+static int R_BSP_RemoveDuplicates( int numVerts, vec3_t *polyPositions )
 {
 	int lnum = numVerts;
 	for( int i = 0; i < lnum && lnum >= 3; i++ )
 	{
-		vec3_t v1, v2;
-		const float *prev = polyPositions[( i + lnum - 1 ) % lnum];
-		const float *curr = polyPositions[i];
-		const float *next = polyPositions[( i + 1 ) % lnum];
-
-		VectorSubtract( curr, prev, v1 );
-		VectorSubtract( next, prev, v2 );
-
-		float l1 = VectorLength( v1 );
-		float l2 = VectorLength( v2 );
-
-		if( l1 > 1e-4f && l2 > 1e-4f )
-		{
-			float inv1 = 1.0f / l1;
-			float inv2 = 1.0f / l2;
-			VectorScale( v1, inv1, v1 );
-			VectorScale( v2, inv2, v2 );
-
-			if( ( fabsf( v1[0] - v2[0] ) <= 0.001f ) &&
-			    ( fabsf( v1[1] - v2[1] ) <= 0.001f ) &&
-			    ( fabsf( v1[2] - v2[2] ) <= 0.001f ) )
-			{
-				for( int j = i + 1; j < lnum; j++ )
-				{
-					VectorCopy( polyPositions[j], polyPositions[j - 1] );
-				}
-				lnum--;
-				i--;
-			}
-		}
+		vec3_t d;
+		VectorSubtract( polyPositions[( i + 1 ) % lnum], polyPositions[i], d );
+		if( DotProduct( d, d ) > 1e-6f )
+			continue;
+		for( int j = i + 1; j < lnum; j++ )
+			VectorCopy( polyPositions[j], polyPositions[j - 1] );
+		lnum--;
+		i--;
 	}
 	return lnum;
+}
+
+//
+// Triangulates a convex BSP face keeping every vertex. The points that lie along its edges are
+// the compiler's T-junction fixes, where a neighbouring face has a corner: dropping them leaves
+// a hairline crack between the two that light leaks through. Ears are clipped largest first,
+// so the collinear points never end up in a zero-area triangle. Triangles wind counterclockwise
+// about faceNormal. Returns the triangle count
+//
+static int R_BSP_TriangulateFace( int numVerts, const vec3_t *p, const vec3_t faceNormal, int *tris )
+{
+	int idx[64];
+	int n = numVerts, numTris = 0;
+	vec3_t polyNormal = { 0.0f, 0.0f, 0.0f };
+
+	for( int i = 0; i < n; i++ )
+	{
+		const float *c = p[i], *nx = p[( i + 1 ) % n];
+		polyNormal[0] += ( c[1] - nx[1] ) * ( c[2] + nx[2] );
+		polyNormal[1] += ( c[2] - nx[2] ) * ( c[0] + nx[0] );
+		polyNormal[2] += ( c[0] - nx[0] ) * ( c[1] + nx[1] );
+		idx[i] = i;
+	}
+
+	const qboolean flip = DotProduct( polyNormal, faceNormal ) < 0.0f;
+
+	while( n >= 3 )
+	{
+		int best = -1;
+		float bestArea = 1e-3f;
+
+		for( int i = 0; i < n; i++ )
+		{
+			vec3_t e1, e2, cr;
+			VectorSubtract( p[idx[i]], p[idx[( i + n - 1 ) % n]], e1 );
+			VectorSubtract( p[idx[( i + 1 ) % n]], p[idx[i]], e2 );
+			CrossProduct( e1, e2, cr );
+			const float area = DotProduct( cr, polyNormal ) >= 0.0f ? VectorLength( cr ) : 0.0f;
+			if( area > bestArea )
+			{
+				bestArea = area;
+				best = i;
+			}
+		}
+
+		if( best < 0 )
+			break; // what remains is a line
+
+		const int a = idx[( best + n - 1 ) % n], b = idx[best], c = idx[( best + 1 ) % n];
+		tris[numTris * 3 + 0] = a;
+		tris[numTris * 3 + 1] = flip ? c : b;
+		tris[numTris * 3 + 2] = flip ? b : c;
+		numTris++;
+
+		for( int j = best + 1; j < n; j++ )
+			idx[j - 1] = idx[j];
+		n--;
+	}
+
+	return numTris;
 }
 
 //
@@ -365,18 +403,14 @@ static remixapi_MeshHandle R_BSP_BuildMeshFromSurfaces( const model_t *mod, int 
 			R_BSP_GetEdgePosition( mod, surf, i, polyPositions[i] );
 		}
 
-		// Eliminate collinear T-junction vertices to prevent zero-area degenerate triangles
-		numVerts = R_BSP_EliminateCollinear( numVerts, polyPositions );
+		numVerts = R_BSP_RemoveDuplicates( numVerts, polyPositions );
 		if( numVerts < 3 )
 			continue;
 
-		// Compute geometric normal to align fan winding with outward face normal
-		vec3_t e1, e2, geomNormal;
-		VectorSubtract( polyPositions[1], polyPositions[0], e1 );
-		VectorSubtract( polyPositions[2], polyPositions[0], e2 );
-		CrossProduct( e1, e2, geomNormal );
-
-		qboolean reverseWinding = ( DotProduct( geomNormal, faceNormal ) < 0.0f );
+		int faceTris[62 * 3];
+		const int numFaceTris = R_BSP_TriangulateFace( numVerts, (const vec3_t *)polyPositions, faceNormal, faceTris );
+		if( numFaceTris == 0 )
+			continue;
 
 		// Glass a hair outside its own faces: mappers build it on the faces of what it holds
 		// (c1a0a's water tanks: their end plates, the water brush below), where two surfaces
@@ -409,22 +443,8 @@ static remixapi_MeshHandle R_BSP_BuildMeshFromSurfaces( const model_t *mod, int 
 			R_BSP_AppendVertex( b, &v );
 		}
 
-		// Triangle fan indices: wound counter-clockwise matching outward face normal
-		for( int k = 0; k < numVerts - 2; k++ )
-		{
-			if( !reverseWinding )
-			{
-				R_BSP_AppendIndex( b, baseVertex + 0 );
-				R_BSP_AppendIndex( b, baseVertex + k + 1 );
-				R_BSP_AppendIndex( b, baseVertex + k + 2 );
-			}
-			else
-			{
-				R_BSP_AppendIndex( b, baseVertex + 0 );
-				R_BSP_AppendIndex( b, baseVertex + k + 2 );
-				R_BSP_AppendIndex( b, baseVertex + k + 1 );
-			}
-		}
+		for( int k = 0; k < numFaceTris * 3; k++ )
+			R_BSP_AppendIndex( b, baseVertex + faceTris[k] );
 	}
 
 	// Count buckets with valid triangles
