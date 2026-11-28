@@ -61,7 +61,7 @@ static const struct { const char *key, *value; } s_xashDefaults[] =
 {
 	{ "rtx.native.pathtrace.dlssQuality",    "balanced" }, // rt_dlss_quality 2
 	{ "rtx.native.pathtrace.bounces",        "8" },
-	{ "rtx.native.pathtrace.exposure",       "0.53" },
+	{ "rtx.native.pathtrace.exposure",       "0.27" },
 	{ "rtx.native.pathtrace.bloomIntensity", "0.11" },
 	{ "rtx.native.pathtrace.bloomRadius",    "0.43" },
 	{ "rtx.native.pathtrace.orca",           "1" },
@@ -70,7 +70,7 @@ static const struct { const char *key, *value; } s_xashDefaults[] =
 	{ "rtx.native.pathtrace.volumetrics",              "1" },
 	{ "rtx.native.pathtrace.volumetricHistory",        "6" },
 	{ "rtx.native.pathtrace.volumetricUpdateInterval", "4" },
-	{ "rtx.native.pathtrace.volumetricScattering",     "0.05" }, // the lights' scales (rt_sun_volumetric...) are set against it
+	{ "rtx.native.pathtrace.volumetricScattering",     "1" }, // as the release's profile (dist/windows); the lights' scales (rt_sun_volumetric...) apply on top
 	{ "rtx.native.pathtrace.volumetricUpAxis",         "2" }, // Z-up
 	{ "rtx.native.pathtrace.volumetricMaxDistance",    "110" }, // meters of fog a ray marches: farther ends of tunnels glowed
 	{ "rtx.native.pathtrace.volumetricRaster",         "1" }, // the game's fog as raster fog, lamps glowing in it
