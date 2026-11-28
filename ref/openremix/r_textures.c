@@ -1154,8 +1154,7 @@ static texlight_kind_t R_Textures_LightKind( const char *baseName, const byte *r
 		return TEXLIGHT_FIXTURE; // skkylite, litepanel1, tech_lite1, emerglight
 	}
 
-	if( strstr( name, "scrn" ) || strstr( name, "comp" ) || strstr( name, "crt" ))
-		return TEXLIGHT_SCREEN;
+	// Panels without the tilde (lab1_comp10b, drkmtl_scrn) are the copies that do not glow
 	return TEXLIGHT_NONE;
 }
 
@@ -1185,8 +1184,9 @@ static qboolean R_Textures_CreateBrightMask( remix_texture_t *entry, const byte 
 		return false;
 
 	// Everything else keeps a faint base glow of about its normally lit brightness
-	// (1 / strength), so a lamp's dimmer surround doesn't turn into a black ring
-	const float base = bound( 0.0f, 1.0f / Q_max( strength, 1.0f ), 0.25f );
+	// (1 / strength), so a lamp's dimmer surround doesn't turn into a black ring. Not a faint
+	// glow's (a screen's): there that base is the whole panel glowing at its own colour
+	const float base = strength >= 50.0f ? bound( 0.0f, 1.0f / strength, 0.25f ) : 0.0f;
 	const float lo = 0.55f * maxLum, hi = 0.85f * maxLum;
 	for( size_t i = 0; i < numPixels; i++ )
 	{
