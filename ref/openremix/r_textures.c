@@ -407,8 +407,9 @@ qboolean R_Textures_IsGlass( const char *name )
 			*p += ( 'a' - 'A' );
 	}
 
-	if( strstr( lower, "glass" ) || strstr( lower, "window" ) ||
-	    strstr( lower, "_gls" ) || strstr( lower, "glss" ) )
+	// Not "window": GoldSrc's window textures are mostly painted views through one, opaque
+	// (c1a1_window, pipes behind a pane); its glass is named glass_* or listed above
+	if( strstr( lower, "glass" ) || strstr( lower, "_gls" ) || strstr( lower, "glss" ) )
 	{
 		return true;
 	}
