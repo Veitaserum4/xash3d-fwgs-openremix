@@ -1635,6 +1635,12 @@ static int R_Textures_UploadRGBA( const char *name, uint32_t width, uint32_t hei
 	rpathchar_t xrtEmissive[32];
 	const rpathchar_t *albedoPath = hasXrtAlbedo ? xrtAlbedo : hashStr;
 
+	// A screen's glow that lights nothing (below)
+	remixapi_MaterialInfoEmissionEXT screenEmission;
+	memset( &screenEmission, 0, sizeof( screenEmission ));
+	screenEmission.sType                   = REMIXAPI_STRUCT_TYPE_MATERIAL_EMISSION_EXT;
+	screenEmission.suppressLightGeneration = 1;
+
 	remixapi_MaterialInfo matInfo;
 	memset( &matInfo, 0, sizeof( matInfo ) );
 	matInfo.sType         = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO;
@@ -1710,6 +1716,14 @@ static int R_Textures_UploadRGBA( const char *name, uint32_t width, uint32_t hei
 			matInfo.emissiveColorConstant.z = 1.0f;
 			matInfo.emissiveIntensity       = 10.0f * emisMultiplier;
 			matInfo.emissiveTexture         = R_Textures_CreateBrightMask( entry, rgbaData, width, height, matInfo.emissiveIntensity, texHash ^ 0x4252494748544D4BULL, maskHashStr, ARRAYSIZE( maskHashStr ) ) ? maskHashStr : hashStr;
+			// Screens glow but light nothing: their light is their few bright texels (indicators,
+			// screen content), as many tiny, intense lights splotching the walls around them and
+			// taking samples from the lamps
+			if( matInfo.pNext == (void *)&opaqueExt )
+			{
+				screenEmission.pNext = opaqueExt.pNext;
+				opaqueExt.pNext      = &screenEmission;
+			}
 		}
 	}
 
