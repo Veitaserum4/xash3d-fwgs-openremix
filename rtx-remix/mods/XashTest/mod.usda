@@ -1,0 +1,758 @@
+#usda 1.0
+(
+    customLayerData = {
+        string lightspeed_game_name = "xash3d"
+        string lightspeed_layer_type = "replacement"
+    }
+    metersPerUnit = 0.01
+    timeCodesPerSecond = 24
+    upAxis = "Y"
+)
+
+def "RootNode"
+{
+    over "Looks"
+    {
+        over "mat_4DB9F16314E201AD"
+        {
+            over "Shader"
+            {
+                bool inputs:enable_thin_film = 1
+                float inputs:metallic_constant = 1
+                float inputs:reflection_roughness_constant = 0
+                float inputs:thin_film_thickness_constant = 700.001
+                float openremix:iridescence:filmIor = 1
+                float openremix:iridescence:structural = 1
+            }
+        }
+
+        over "mat_9CC4C9FB0162BF1A"
+        {
+            over "Shader"
+            {
+                bool inputs:enable_thin_film = 1
+                float inputs:thin_film_thickness_constant = 400.001
+                float openremix:iridescence:filmIor = 3
+                float openremix:iridescence:flowAmplitude = 500
+                float openremix:iridescence:flowScale = 50.001
+                float openremix:iridescence:flowSpeed = 0.5
+            }
+        }
+
+        over "mat_E1D94D09579B1052"
+        {
+            over "Shader"
+            {
+                bool inputs:enable_thin_film = 1
+                float inputs:reflection_roughness_constant = 0
+                float inputs:thin_film_thickness_constant = 100.001
+                float openremix:iridescence:filmIor = 1.5
+                float openremix:iridescence:structural = 1
+            }
+        }
+
+        over "mat_58185A2133A6CE3C"
+        {
+            over "Shader"
+            {
+                uniform token info:implementationSource = "sourceAsset"
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Translucent.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Translucent"
+                float inputs:emissive_intensity
+                bool inputs:enable_emission = 1
+                bool inputs:enable_thin_film = 1
+                float inputs:thin_film_thickness_constant = 200.001
+                float inputs:thin_wall_thickness = 2.001
+                bool inputs:thin_walled = 0
+                asset inputs:transmittance_texture = @@
+                float openremix:iridescence:filmIor = 3
+                float openremix:iridescence:flowAmplitude = 500
+                float openremix:iridescence:flowScale = 20.001
+                float openremix:iridescence:flowSpeed = 0.05
+            }
+        }
+
+        over "mat_C6407B0D39A4A835"
+        {
+            over "Shader"
+            {
+                float inputs:metallic_constant = 0.2
+                float inputs:reflection_roughness_constant = 0
+            }
+        }
+
+        over "mat_C640700D39A49C10"
+        {
+            over "Shader"
+            {
+                float inputs:metallic_constant = 0.2
+                float inputs:reflection_roughness_constant = 0
+            }
+        }
+
+        over "mat_C6407F0D39A4A6F9"
+        {
+            over "Shader"
+            {
+                float inputs:metallic_constant = 0.2
+                float inputs:reflection_roughness_constant = 0
+                float openremix:subsurface:scale = 1.0001
+                float openremix:subsurface:weight = 0
+            }
+        }
+
+        over "mat_8A034FF7397A89DA"
+        {
+            over "Shader"
+            {
+                float inputs:metallic_constant = 0.2
+                float inputs:reflection_roughness_constant = 0
+            }
+        }
+
+        over "mat_8A034EF7397A8B97"
+        {
+            over "Shader"
+            {
+                float inputs:metallic_constant = 0.2
+                float inputs:reflection_roughness_constant = 0
+            }
+        }
+
+        over "mat_C6407C0D39A4A52C"
+        {
+            over "Shader"
+            {
+                float inputs:metallic_constant = 0.2
+                float inputs:reflection_roughness_constant = 0
+            }
+        }
+
+        over "mat_C6407A0D39A4A9C6"
+        {
+            over "Shader"
+            {
+                float inputs:metallic_constant = 0.2
+                float inputs:reflection_roughness_constant = 0
+            }
+        }
+
+        over "mat_6F763D7521CA8C8B"
+        {
+            over "Shader"
+            {
+                uniform token info:implementationSource = "sourceAsset"
+                uniform asset info:mdl:sourceAsset = @AperturePBR_Translucent.mdl@
+                uniform token info:mdl:sourceAsset:subIdentifier = "AperturePBR_Translucent"
+                float inputs:ior_constant = 1.3
+                bool inputs:thin_walled = 0
+                float inputs:transmittance_measurement_distance = 1.001
+                asset inputs:transmittance_texture = @@
+            }
+        }
+
+        over "mat_B4D55409544380D0"
+        {
+            over "Shader"
+            {
+                float inputs:metallic_constant = 0.2
+                float inputs:reflection_roughness_constant = 0
+            }
+        }
+
+        over "mat_B4D55E0954438E86"
+        {
+            over "Shader"
+            {
+                float inputs:metallic_constant = 0.2
+                float inputs:reflection_roughness_constant = 0
+            }
+        }
+
+        over "mat_B4D55F0954438CF5"
+        {
+            over "Shader"
+            {
+                float inputs:metallic_constant = 0.2
+                float inputs:reflection_roughness_constant = 0
+            }
+        }
+
+        over "mat_9FD2246656AEE436"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:anisotropy
+                float3 openremix:subsurface:radius
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_C5FBF00DCD57F039"
+        {
+            over "Shader"
+            {
+                float inputs:reflection_roughness_constant = 0.3
+                float openremix:subsurface:anisotropy
+                float3 openremix:subsurface:radius
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 0.5
+            }
+        }
+
+        over "mat_7AFEC11D90C6A1C4"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:anisotropy = 0.21
+                float3 openremix:subsurface:radius
+                float openremix:subsurface:scale = 0.0201
+                float openremix:subsurface:weight = 0.3
+            }
+        }
+
+        over "mat_E4D333E75A1F40D7"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:anisotropy
+                float3 openremix:subsurface:radius
+                float openremix:subsurface:scale
+                float openremix:subsurface:weight
+            }
+        }
+
+        over "mat_0685A1F8E76088EC"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:anisotropy
+                float3 openremix:subsurface:radius
+                float openremix:subsurface:scale = 0.0201
+                float openremix:subsurface:weight = 0.3
+            }
+        }
+
+        over "mat_9A0ACE64EC8EC260"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:anisotropy
+                float3 openremix:subsurface:radius
+                float openremix:subsurface:scale = 0.0201
+                float openremix:subsurface:weight = 0.3
+            }
+        }
+
+        over "mat_9297AAF71078F369"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:anisotropy
+                float3 openremix:subsurface:radius
+                float openremix:subsurface:scale
+                float openremix:subsurface:weight
+            }
+        }
+
+        over "mat_E84743151FFB784B"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:anisotropy = 0.4
+                float3 openremix:subsurface:radius
+                float openremix:subsurface:scale = 0.0501
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_473C9B6B19D4D01E"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0201
+                float openremix:subsurface:weight = 0.3
+            }
+        }
+
+        over "mat_5287280DF6C42B48"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0201
+                float openremix:subsurface:weight = 0.3
+            }
+        }
+
+        over "mat_7B5B666316ABFAD3"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0201
+                float openremix:subsurface:weight = 0.3
+            }
+        }
+
+        over "mat_CDC35DE9E5BDFA36"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0201
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_4BA0A4419457853E"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0201
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_B964BE9768100246"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0201
+                float openremix:subsurface:weight = 0.3
+            }
+        }
+
+        over "mat_64ADB92E65AF54D3"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0201
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_3EF3B3615096E99C"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0201
+                float openremix:subsurface:weight = 0.3
+            }
+        }
+
+        over "mat_2A2290C2E7B8D0E5"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0201
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_B78A9D0DFC03AF64"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0201
+                float openremix:subsurface:weight = 0.3
+            }
+        }
+
+        over "mat_587DB0608D1DBAB6"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_865E77CD128B20FE"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 0.3
+            }
+        }
+
+        over "mat_FB614F3251377794"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_EF411A6D244FFC66"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_981AB280F4082EE6"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_7A2A6AE989999A0E"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_14E71C8C94706235"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_8BBA81A361477D50"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_6948756BDB071146"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_7AA99704B0D4EA19"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_60D88A46969B7A0D"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_A5BAD077562D4509"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_491881CA2A438F04"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_B337D3680085168F"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_BF229778B64B6050"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_EED50A254AA01760"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_3E0B14C40AA250F7"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_FD0D5D8738017F77"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0201
+                float openremix:subsurface:weight = 0.3
+            }
+        }
+
+        over "mat_9708C9BF50A0D7E8"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0201
+                float openremix:subsurface:weight = 0.3
+            }
+        }
+
+        over "mat_3054FEC1E0AFC0B1"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0201
+                float openremix:subsurface:weight = 0.3
+            }
+        }
+
+        over "mat_80FBBE385215F54B"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0201
+                float openremix:subsurface:weight = 0.3
+            }
+        }
+
+        over "mat_08E6ABDA8BE7DFEE"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0201
+                float openremix:subsurface:weight = 0.3
+            }
+        }
+
+        over "mat_A3A0EDD286D59204"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:anisotropy
+                float openremix:subsurface:scale
+                float openremix:subsurface:weight
+            }
+        }
+
+        over "mat_FD5905A9614D4096"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_7E2677CD82B396B1"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_F879A072A8ADDF84"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_592ECB4B474AD92C"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_2ECFA5663E59B00A"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_438C11B72D9CD630"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_2DB9EFB79465D2FD"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_7C44C403D717FDEC"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_19BE77D62CBF6239"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0101
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_C4B5FE8574410B83"
+        {
+            over "Shader"
+            {
+                bool inputs:enable_thin_film = 1
+                float inputs:thin_film_thickness_constant = 100.001
+                float openremix:iridescence:filmIor = 2
+                float openremix:iridescence:flowAmplitude = 255
+                float openremix:iridescence:flowScale = 25.001
+                float openremix:iridescence:flowSpeed = 1
+            }
+        }
+
+        over "mat_F50EE8356EE8DA1F"
+        {
+            over "Shader"
+            {
+                float3 openremix:subsurface:radius
+                float openremix:subsurface:scale
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_29FE8312DB4B3E36"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_62E84DFC34C9A7D0"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_6616BB37C6C74EE6"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_FF20720C491CBF7C"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:scale = 0.0501
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_CB22F126A737B6F9"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_8E94D83B34F8208D"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:weight = 1
+            }
+        }
+
+        over "mat_BD730A0CFA7BE5D3"
+        {
+            over "Shader"
+            {
+                float openremix:subsurface:weight = 1
+            }
+        }
+    }
+
+    def "meshes"
+    {
+        def "mesh_660C76A4AA8E8994"
+        {
+            custom int preserveOriginalDrawCall = 1
+
+            def SphereLight "SphereLight"
+            {
+                float3[] extent = [(-16.0001, -16.0001, -16.0001), (16.0001, 16.0001, 16.0001)]
+                color3f inputs:color = (1, 0.70715725, 0.039772987)
+                bool inputs:enableColorTemperature = 0
+                float inputs:exposure = 0
+                float inputs:intensity = 2
+                float inputs:radius = 16.0001
+                float3 xformOp:rotateXYZ = (0, -0, 0)
+                float3 xformOp:scale = (1, 1, 1.59376)
+                double3 xformOp:translate = (0, 10.0517578125, 0)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+            }
+        }
+
+        over "mesh_7830E23D0B48786E"
+        {
+            over "mesh"
+            {
+                bool remix_category:alpha_blend_to_cutout = 0
+                bool remix_category:ignore_alpha_channel = 0
+            }
+        }
+
+    }
+
+}
+
