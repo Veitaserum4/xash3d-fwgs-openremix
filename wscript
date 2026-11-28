@@ -423,6 +423,14 @@ def configure(conf):
 	conf.env.append_unique('LINKFLAGS', linkflags)
 
 	if conf.env.COMPILER_CC == 'msvc':
+		# No local paths in the binaries: source paths (asserts' __FILE__) relative to the source
+		# tree, and the PDB by its name alone (debuggers find it beside the binary)
+		trim = '/d1trimfile:' + conf.path.abspath() + '\\'
+		conf.env.append_unique('CFLAGS', [trim])
+		conf.env.append_unique('CXXFLAGS', [trim])
+		conf.env.append_unique('LINKFLAGS', ['/PDBALTPATH:%_PDB%'])
+
+	if conf.env.COMPILER_CC == 'msvc':
 		opt_cflags = ['/we4013'] # -Werror=implicit-function-declaration
 		conf.env.CFLAGS_werror = conf.filter_cflags(opt_cflags, cflags)
 	else:
