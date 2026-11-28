@@ -1087,7 +1087,7 @@ static qboolean R_Textures_NameIsLight( const char *name )
 // (white ceiling panels, ~generic65) or far brighter than the rest (domes in a dark frame,
 // ~generic86r). Panels and screens are lit in a small part (indicators, screen content) or evenly
 // grey (wall panels, ~c2a4_w2)
-static qboolean R_Textures_LooksLikeLamp( const byte *rgba, uint32_t width, uint32_t height )
+static qboolean R_Textures_LooksLikeLamp( const byte *rgba, uint32_t width, uint32_t height, qboolean named )
 {
 	const size_t numPixels = (size_t)width * height;
 	if( !rgba || !numPixels )
@@ -1118,6 +1118,9 @@ static qboolean R_Textures_LooksLikeLamp( const byte *rgba, uint32_t width, uint
 	const float brightMean = brightSum / bright, mean = sum / numPixels;
 	if( coverage < 0.25f )
 		return false;
+	// A lamp by name too (light_green, c3a2_light): half of it fairly bright is enough
+	if( named && coverage >= 0.5f && brightMean >= 150.0f )
+		return true;
 	return brightMean >= 165.0f || ( coverage >= 0.28f && brightMean >= 110.0f && brightMean >= 1.9f * mean );
 }
 
@@ -1140,7 +1143,7 @@ static texlight_kind_t R_Textures_LightKind( const char *baseName, const byte *r
 	if( name[0] == '~' )
 	{
 		// A lamp's other state is lit only if it looks it (an alarm's second colour, not "off")
-		if(( R_Textures_NameIsLight( name + 1 ) && !altFrame ) || R_Textures_LooksLikeLamp( rgba, width, height ))
+		if(( R_Textures_NameIsLight( name + 1 ) && !altFrame ) || R_Textures_LooksLikeLamp( rgba, width, height, false ))
 			return TEXLIGHT_FIXTURE;
 		return TEXLIGHT_SCREEN;
 	}
@@ -1152,7 +1155,10 @@ static texlight_kind_t R_Textures_LightKind( const char *baseName, const byte *r
 			return TEXLIGHT_NONE;
 		if( !Q_strcmp( name, "gymlight" ) || strstr( name, "dead" ) || strstr( name, "broke" ) || strstr( name, "_off" ))
 			return TEXLIGHT_NONE;
-		return TEXLIGHT_FIXTURE; // skkylite, litepanel1, tech_lite1, emerglight
+		// Without the tilde a lamp's name is not enough: tnnl_lgtbrd2 is the metal board under
+		// tunnel lights, skkylightdim and flatbed_lite2 unlit copies. Lamps look like one
+		// (skkylite, litepanel1, tech_lite1, emerglight)
+		return R_Textures_LooksLikeLamp( rgba, width, height, true ) ? TEXLIGHT_FIXTURE : TEXLIGHT_NONE;
 	}
 
 	// Panels without the tilde (lab1_comp10b, drkmtl_scrn) are the copies that do not glow
