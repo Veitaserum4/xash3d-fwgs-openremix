@@ -318,7 +318,7 @@ void R_Lights_Init( void )
 	// Nothing is pushed to OpenRemix's settings here: its profile (the overlay's, or Xash3D's defaults when
 	// none is saved) decides, and fog and light range settings only apply when changed (R_Settings_Sync)
 	R_Lights_ApplyFogState();
-	gEngfuncs.Con_Printf( "^2ref_openremix: Light and volumetric subsystem initialized^7\n" );
+	gEngfuncs.Con_Reportf( "^2ref_openremix: Light and volumetric subsystem initialized^7\n" );
 }
 
 /*
@@ -830,7 +830,7 @@ void R_Lights_NewMap( const char *entities )
 	}
 
 	R_Lights_ApplyFogState();
-	gEngfuncs.Con_Printf( "^2ref_openremix: Extracted %u static map lights (Sun: %s)^7\n",
+	gEngfuncs.Con_Reportf( "^2ref_openremix: Extracted %u static map lights (Sun: %s)^7\n",
 		g_lights.static_lights_count, g_lights.has_sun ? "Yes" : "No" );
 }
 

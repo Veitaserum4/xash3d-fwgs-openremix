@@ -230,7 +230,7 @@ qboolean R_Init( void )
 	if( tr.initialized )
 		return true;
 
-	gEngfuncs.Con_Printf( "^2ref_openremix: Initializing OpenRemix Native Renderer...^7\n" );
+	gEngfuncs.Con_Reportf( "^2ref_openremix: Initializing OpenRemix Native Renderer...^7\n" );
 
 	// Allocate memory pool for renderer
 	r_temppool = Mem_AllocPool( "OpenRemix Zone" );
@@ -365,7 +365,7 @@ qboolean R_Init( void )
 	tr.initialized = true;
 	tr.framecount = 0;
 
-	gEngfuncs.Con_Printf( "^2ref_openremix: Backend successfully initialized with HWND %p^7\n", hwnd );
+	gEngfuncs.Con_Reportf( "^2ref_openremix: Backend successfully initialized with HWND %p^7\n", hwnd );
 	return true;
 }
 
@@ -374,7 +374,7 @@ void R_Shutdown( void )
 	if( !tr.initialized )
 		return;
 
-	gEngfuncs.Con_Printf( "ref_openremix: Shutting down...\n" );
+	gEngfuncs.Con_Reportf( "ref_openremix: Shutting down...\n" );
 
 	if( s_warmupLight && g_remix.DestroyLight )
 		g_remix.DestroyLight( s_warmupLight );

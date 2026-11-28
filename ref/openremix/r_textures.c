@@ -247,7 +247,7 @@ remixapi_MaterialHandle R_Textures_GetGlassMaterial( void )
 	}
 	else
 	{
-		gEngfuncs.Con_Printf( "^2ref_openremix: Created shared ray-traced glass material (handle %p)^7\n", (void *)s_glassMaterial );
+		gEngfuncs.Con_Reportf( "^2ref_openremix: Created shared ray-traced glass material (handle %p)^7\n", (void *)s_glassMaterial );
 	}
 
 	return s_glassMaterial;
@@ -371,7 +371,7 @@ static void R_Textures_LoadMaterialsTxt( void )
 		free( fileBuf );
 	}
 
-	gEngfuncs.Con_Printf( "^2ref_openremix: Loaded %d glass textures from materials.txt & database^7\n",
+	gEngfuncs.Con_Reportf( "^2ref_openremix: Loaded %d glass textures from materials.txt & database^7\n",
 	                      s_numGlassTextures );
 }
 

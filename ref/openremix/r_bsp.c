@@ -491,7 +491,7 @@ static remixapi_MeshHandle R_BSP_BuildMeshFromSurfaces( const model_t *mod, int 
 		}
 		else
 		{
-			gEngfuncs.Con_Printf( "^2ref_openremix: BLAS built for %s: %u surfaces, %u verts, %u tris^7\n",
+			gEngfuncs.Con_Reportf( "^2ref_openremix: BLAS built for %s: %u surfaces, %u verts, %u tris^7\n",
 			                      mod->name, activeSurfaces, totalVerts, totalIndices / 3 );
 		}
 	}
@@ -915,7 +915,8 @@ void R_BSP_DrawBrushEntity( cl_entity_t *ent )
 	int subIdx = 0;
 	if( ent->model->name[0] == '*' )
 		subIdx = atoi( ent->model->name + 1 );
-	if( subIdx >= 0 && subIdx < MAX_BSP_SUBMODELS && !s_loggedBrushes[subIdx] )
+	cvar_t *debug = gEngfuncs.pfnGetCvarPointer( "rt_debug" );
+	if( debug && debug->value > 0.0f && subIdx >= 0 && subIdx < MAX_BSP_SUBMODELS && !s_loggedBrushes[subIdx] )
 	{
 		s_loggedBrushes[subIdx] = true;
 		gEngfuncs.Con_Printf( "^2ref_openremix: Drawing brush %s (ent=%p, idx=%d, org=[%.1f, %.1f, %.1f], rendermode=%d, isGlass=%d)^7\n",

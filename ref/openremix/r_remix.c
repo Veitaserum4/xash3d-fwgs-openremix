@@ -436,7 +436,7 @@ qboolean Remix_LoadAndInitialize( const char *custom_path )
 	g_remixExt.AddSceneInstances    = (PFN_remixapi_AddSceneInstancesEXT)R_Remix_Symbol( hDll, "remixapi_AddSceneInstancesEXT" );
 	g_remixExt.RemoveSceneInstances = (PFN_remixapi_RemoveSceneInstancesEXT)R_Remix_Symbol( hDll, "remixapi_RemoveSceneInstancesEXT" );
 	g_remixExt.DrawSceneInstances   = (PFN_remixapi_DrawSceneInstancesEXT)R_Remix_Symbol( hDll, "remixapi_DrawSceneInstancesEXT" );
-	gEngfuncs.Con_Printf( "ref_openremix: runtime extensions: config defaults %s, volume shafts %s, lit sprites %s\n",
+	gEngfuncs.Con_Reportf( "ref_openremix: runtime extensions: config defaults %s, volume shafts %s, lit sprites %s\n",
 	                      g_remixExt.SetConfigDefault ? "yes" : "no", g_remixExt.DrawVolumeShafts ? "yes" : "no", g_remixExt.SpriteLitSupported ? "yes" : "no" );
 	g_remixState.hRemixDll = hDll;
 	g_remixState.isLoaded = true;
@@ -445,7 +445,7 @@ qboolean Remix_LoadAndInitialize( const char *custom_path )
 	R_Remix_PathCopy( g_remixState.dllPath, dllPath, MAX_PATH );
 	R_Remix_PathCopy( g_remixState.dllDir, dllDir, MAX_PATH );
 
-	gEngfuncs.Con_Printf( "^2ref_openremix: Successfully initialized Remix C API (v0.1003.0)^7\n" );
+	gEngfuncs.Con_Reportf( "^2ref_openremix: Successfully initialized Remix C API (v0.1003.0)^7\n" );
 	return true;
 }
 
@@ -781,7 +781,7 @@ qboolean R_Remix_Startup( void *hwnd )
 #if !defined(_WIN32)
 	SDL_SetEventFilter( R_Remix_EventFilter, NULL );
 #endif
-	gEngfuncs.Con_Printf( S_NOTE "ref_openremix: OpenRemix renderer started on HWND 0x%p\n", hwnd );
+	gEngfuncs.Con_Reportf( S_NOTE "ref_openremix: OpenRemix renderer started on HWND 0x%p\n", hwnd );
 	return true;
 }
 
@@ -813,7 +813,7 @@ void R_Remix_Shutdown( void )
 
 	if( g_remixState.isStarted && g_remix.Shutdown )
 	{
-		gEngfuncs.Con_Printf( S_NOTE "ref_openremix: Shutting down OpenRemix renderer...\n" );
+		gEngfuncs.Con_Reportf( S_NOTE "ref_openremix: Shutting down OpenRemix renderer...\n" );
 		remixapi_ErrorCode status = g_remix.Shutdown();
 		if( status != REMIXAPI_ERROR_CODE_SUCCESS )
 		{
@@ -838,7 +838,7 @@ void R_Remix_UnloadLibrary( void )
 
 	memset( &g_remix, 0, sizeof( g_remix ) );
 	memset( &g_remixState, 0, sizeof( g_remixState ) );
-	gEngfuncs.Con_Printf( S_NOTE "ref_openremix: remix.dll unloaded.\n" );
+	gEngfuncs.Con_Reportf( S_NOTE "ref_openremix: remix.dll unloaded.\n" );
 }
 
 void Remix_ShutdownAndUnload( void )

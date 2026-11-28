@@ -389,7 +389,7 @@ static void R_XRT_LoadTexturesJson( void )
 	byte *text = R_XRT_ReadFile( "rt/data/textures.json", &size );
 	if( !text )
 	{
-		gEngfuncs.Con_Printf( "ref_openremix: XashRT content not found (rt/data/textures.json)\n" );
+		gEngfuncs.Con_Reportf( "ref_openremix: XashRT content not found (rt/data/textures.json)\n" );
 		return;
 	}
 
@@ -425,7 +425,7 @@ static void R_XRT_LoadTexturesJson( void )
 	}
 
 	J_Free( root );
-	gEngfuncs.Con_Printf( "^2ref_openremix: Loaded %d XashRT texture overrides^7\n", s_numTexEntries );
+	gEngfuncs.Con_Reportf( "^2ref_openremix: Loaded %d XashRT texture overrides^7\n", s_numTexEntries );
 }
 
 /*
@@ -1218,7 +1218,7 @@ void R_XRT_NewMap( const model_t *worldmodel )
 	free( s_scene.bin );
 	s_scene.bin = NULL;
 
-	gEngfuncs.Con_Printf( "^2ref_openremix: XashRT scene %s: %d objects, %d lights (replacement textures: %d loaded, %d failed)^7\n",
+	gEngfuncs.Con_Reportf( "^2ref_openremix: XashRT scene %s: %d objects, %d lights (replacement textures: %d loaded, %d failed)^7\n",
 	                      mapname, s_scene.numInstances, s_scene.numLights, s_ktxLoaded, s_ktxFailed );
 }
 
