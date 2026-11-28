@@ -267,7 +267,7 @@ static void R_Textures_LoadMaterialsTxt( void )
 		"GLASSBLUE2",
 		"GLASSGREEEN",
 		"GLASSGREEN",
-		"C1A1_WINDOW",
+		// Not C1A1_WINDOW: a painted view of pipes behind a pane, opaque
 		"LAB1_GLSS1",
 		"0GLASSBRICK",
 		"1GLASSBRICK",
