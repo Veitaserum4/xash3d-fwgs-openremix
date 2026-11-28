@@ -1051,6 +1051,12 @@ void R_Decals_DrawModel( const model_t *mod, const remixapi_Transform *transform
 			blend.dstColorBlendFactor = 0; // ZERO
 			blend.srcAlphaBlendFactor = 0; // ZERO
 			blend.dstAlphaBlendFactor = 1; // ONE
+			// The film only where there is blood: the whole quad took the gloss, its clear texels
+			// too, and lamps glinted off the bright floor around each stain in white rims. The thin
+			// fringe (barely darkened) neither tints nor shines
+			blend.alphaTestEnabled        = 1;
+			blend.alphaTestCompareOp      = 4; // GREATER
+			blend.alphaTestReferenceValue = 48;
 		}
 
 		remixapi_InstanceInfo inst;

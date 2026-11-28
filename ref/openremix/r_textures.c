@@ -687,7 +687,7 @@ static void R_Textures_CreatePaint( remix_texture_t *entry, uint32_t width, uint
 	opaque.opacityConstant       = 1.0f;
 	opaque.albedoConstant.x      = opaque.albedoConstant.y = opaque.albedoConstant.z = 1.0f;
 	opaque.useDrawCallAlphaState = 1;
-	opaque.alphaTestType         = 7; // ALWAYS
+	opaque.alphaTestType         = 7; // ALWAYS; the draw call's test decides (R_Decals_Draw)
 
 	remixapi_MaterialInfo mat;
 	memset( &mat, 0, sizeof( mat ));
