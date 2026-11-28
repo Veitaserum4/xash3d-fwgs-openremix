@@ -1193,7 +1193,7 @@ static qboolean R_Textures_CreateBrightMask( remix_texture_t *entry, const byte 
 	// Everything else keeps a faint base glow of about its normally lit brightness
 	// (1 / strength), so a lamp's dimmer surround doesn't turn into a black ring. Not a faint
 	// glow's (a screen's): there that base is the whole panel glowing at its own colour
-	const float base = strength >= 50.0f ? bound( 0.0f, 1.0f / strength, 0.25f ) : 0.0f;
+	const float base = strength >= 12.0f ? bound( 0.0f, 1.0f / strength, 0.25f ) : 0.0f;
 	const float lo = 0.55f * maxLum, hi = 0.85f * maxLum;
 	for( size_t i = 0; i < numPixels; i++ )
 	{
@@ -1697,7 +1697,10 @@ static int R_Textures_UploadRGBA( const char *name, uint32_t width, uint32_t hei
 			matInfo.emissiveColorConstant.x = 1.0f;
 			matInfo.emissiveColorConstant.y = 1.0f;
 			matInfo.emissiveColorConstant.z = 1.0f;
-			matInfo.emissiveIntensity       = 150.0f * emisMultiplier;
+			// As XashRT's lamps (emissiveMult 0.1 x 100 and lightIntensity 100 x 0.05): 150, ten
+			// times theirs, made the lamps it does not list (Blue Shift's, Opposing Force's, some of
+			// Half-Life's) blaze beside the ones it does
+			matInfo.emissiveIntensity       = 15.0f * emisMultiplier;
 			matInfo.emissiveTexture         = R_Textures_CreateBrightMask( entry, rgbaData, width, height, matInfo.emissiveIntensity, texHash ^ 0x4252494748544D4BULL, maskHashStr, ARRAYSIZE( maskHashStr ) ) ? maskHashStr : hashStr;
 		}
 		else if( isScreen && emisMultiplier > 0.0f )
