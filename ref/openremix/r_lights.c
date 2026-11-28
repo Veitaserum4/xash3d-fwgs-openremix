@@ -1001,12 +1001,23 @@ uint32_t R_Lights_GetStaticHandles( remixapi_LightHandle *out, uint32_t max )
 ====================
 Beam lights
 
-A beam's glow alone lights little: a few point lights along it carry its light. They take the
-last slots of the dynamic lights
+A beam's glow alone lights little: a light along it carries its light. A cylinder as long and
+as thick as the beam glows evenly along it, as the beam does (points along it lit walls in a
+row of spots); a point light where it ends lights the surface it strikes. They take the last
+slots of the dynamic lights
 ====================
 */
 #define R_MAX_BEAM_LIGHTS 32
-static struct { vec3_t origin; vec3_t radiance; } s_beamLights[R_MAX_BEAM_LIGHTS];
+#define R_BEAM_LIGHT_RADIUS 2.0f   // units: about a laser's thickness
+#define R_BEAM_LIGHT_LENGTH 256.0f // a beam this long gives the light the point lights did
+static struct
+{
+	qboolean cylinder;
+	vec3_t   origin; // a cylinder's centre
+	vec3_t   axis;
+	float    length;
+	vec3_t   radiance;
+} s_beamLights[R_MAX_BEAM_LIGHTS];
 static int s_numBeamLights;
 
 void R_Lights_AddBeamLight( const vec3_t start, const vec3_t end, float r, float g, float b, float brightness )
@@ -1015,17 +1026,22 @@ void R_Lights_AddBeamLight( const vec3_t start, const vec3_t end, float r, float
 	if( strength <= 0.0f || brightness <= 0.0f )
 		return;
 
-	vec3_t delta;
+	vec3_t delta, dir;
 	VectorSubtract( end, start, delta );
-	int count = (int)( VectorLength( delta ) / 64.0f ) + 1;
-	count = bound( 1, count, 8 );
+	const float length = VectorLength( delta );
+	VectorNormalize2( delta, dir );
 
-	// The light carried along the beam is shared by its lights
-	const float scale = strength * brightness / (float)count;
-	for( int i = 0; i < count && s_numBeamLights < R_MAX_BEAM_LIGHTS; i++ )
+	// The same light per unit of length whatever the beam's length. A sphere of radius 2 and a
+	// cylinder of radius 2 and length L emit as their areas: 16 pi and 4 pi L. The point lights
+	// shared strength among them, so a beam of R_BEAM_LIGHT_LENGTH matches them
+	if( length >= 1.0f && s_numBeamLights < R_MAX_BEAM_LIGHTS )
 	{
-		VectorMA( start, ( (float)i + 0.5f ) / (float)count, delta, s_beamLights[s_numBeamLights].origin );
+		const float scale = strength * brightness * 4.0f / R_BEAM_LIGHT_LENGTH;
+		VectorMA( start, 0.5f, delta, s_beamLights[s_numBeamLights].origin );
+		VectorCopy( dir, s_beamLights[s_numBeamLights].axis );
+		s_beamLights[s_numBeamLights].length = length;
 		VectorSet( s_beamLights[s_numBeamLights].radiance, r * scale, g * scale, b * scale );
+		s_beamLights[s_numBeamLights].cylinder = true;
 		s_numBeamLights++;
 	}
 
@@ -1033,10 +1049,9 @@ void R_Lights_AddBeamLight( const vec3_t start, const vec3_t end, float r, float
 	if( s_numBeamLights < R_MAX_BEAM_LIGHTS )
 	{
 		// A little back along the beam so the light stands off the surface
-		vec3_t dir;
-		VectorNormalize2( delta, dir );
 		VectorMA( end, -4.0f, dir, s_beamLights[s_numBeamLights].origin );
 		VectorSet( s_beamLights[s_numBeamLights].radiance, r * strength * brightness * 0.5f, g * strength * brightness * 0.5f, b * strength * brightness * 0.5f );
+		s_beamLights[s_numBeamLights].cylinder = false;
 		s_numBeamLights++;
 	}
 }
@@ -1053,13 +1068,26 @@ static void R_Lights_SubmitBeamLights( void )
 		sphereExt.position.x              = s_beamLights[i].origin[0];
 		sphereExt.position.y              = s_beamLights[i].origin[1];
 		sphereExt.position.z              = s_beamLights[i].origin[2];
-		sphereExt.radius                  = 2.0f;
+		sphereExt.radius                  = R_BEAM_LIGHT_RADIUS;
 		sphereExt.volumetricRadianceScale = 1.0f;
+
+		remixapi_LightInfoCylinderEXT cylinderExt;
+		memset( &cylinderExt, 0, sizeof( cylinderExt ) );
+		cylinderExt.sType                   = REMIXAPI_STRUCT_TYPE_LIGHT_INFO_CYLINDER_EXT;
+		cylinderExt.position.x              = s_beamLights[i].origin[0];
+		cylinderExt.position.y              = s_beamLights[i].origin[1];
+		cylinderExt.position.z              = s_beamLights[i].origin[2];
+		cylinderExt.radius                  = R_BEAM_LIGHT_RADIUS;
+		cylinderExt.axis.x                  = s_beamLights[i].axis[0];
+		cylinderExt.axis.y                  = s_beamLights[i].axis[1];
+		cylinderExt.axis.z                  = s_beamLights[i].axis[2];
+		cylinderExt.axisLength              = s_beamLights[i].length;
+		cylinderExt.volumetricRadianceScale = 1.0f;
 
 		remixapi_LightInfo lightInfo;
 		memset( &lightInfo, 0, sizeof( lightInfo ) );
 		lightInfo.sType      = REMIXAPI_STRUCT_TYPE_LIGHT_INFO;
-		lightInfo.pNext      = &sphereExt;
+		lightInfo.pNext      = s_beamLights[i].cylinder ? (void *)&cylinderExt : (void *)&sphereExt;
 		lightInfo.hash       = 0x4245414D4C490000ULL | (uint64_t)i; // "BEAMLI" + index
 		lightInfo.radiance.x = s_beamLights[i].radiance[0];
 		lightInfo.radiance.y = s_beamLights[i].radiance[1];
