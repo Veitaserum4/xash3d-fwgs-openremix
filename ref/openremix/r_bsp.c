@@ -740,6 +740,27 @@ void R_BSP_ClearEntities( void )
 	g_bspSceneCount++;
 }
 
+/*
+ * Glass brushes (the translucent render modes, drawn as glass: R_BSP_DrawBrushEntity) hold their
+ * renderamt under a repeating render effect (pulse, strobe, flicker). GoldSrc pulsed glass to
+ * suggest the light of what is inside (c1a0a's tanks, zapped by beams), down to invisible: path
+ * traced, the glass blinked in and out of existence. One-off fades still apply
+ */
+static qboolean R_BSP_SteadyGlass( const cl_entity_t *ent )
+{
+	if( !ent->model || ent->model->type != mod_brush )
+		return false;
+	if( ent->curstate.rendermode != kRenderTransTexture && ent->curstate.rendermode != kRenderTransColor )
+		return false;
+	const int fx = ent->curstate.renderfx;
+	return ( fx >= kRenderFxPulseSlow && fx <= kRenderFxPulseFastWide ) || ( fx >= kRenderFxStrobeSlow && fx <= kRenderFxFlickerFast );
+}
+
+static int R_BSP_EntityBlend( cl_entity_t *ent )
+{
+	return R_BSP_SteadyGlass( ent ) ? ent->curstate.renderamt : CL_FxBlend( ent );
+}
+
 qboolean R_BSP_AddEntity( cl_entity_t *clent, int type )
 {
 	if( !clent || !clent->model )
@@ -770,7 +791,7 @@ qboolean R_BSP_AddEntity( cl_entity_t *clent, int type )
 	// Same rule as the GL renderer: Normal and TransAlpha (cutout grates) ignore renderamt,
 	// every other mode at zero blend is invisible. Maps hide brushes this way (e.g. the
 	// intact/broken states of a panel), so drawing them showed stray "glass" boxes.
-	if( clent->curstate.rendermode != kRenderNormal && clent->curstate.rendermode != kRenderTransAlpha && CL_FxBlend( clent ) <= 0 )
+	if( clent->curstate.rendermode != kRenderNormal && clent->curstate.rendermode != kRenderTransAlpha && R_BSP_EntityBlend( clent ) <= 0 )
 		return true; // invisible, consumed
 
 	if( clent->curstate.rendermode == kRenderNormal )
@@ -1033,7 +1054,7 @@ void R_BSP_DrawBrushEntity( cl_entity_t *ent )
 	else if( isGlass && R_Textures_GlassTextured() )
 	{
 		// Textured glass: the brush's own textures, coverage from renderamt as in GoldSrc
-		int amt = ( ent->curstate.rendermode == kRenderTransTexture || ent->curstate.rendermode == kRenderTransColor ) ? CL_FxBlend( ent ) : 255;
+		int amt = ( ent->curstate.rendermode == kRenderTransTexture || ent->curstate.rendermode == kRenderTransColor ) ? R_BSP_EntityBlend( ent ) : 255;
 		R_SetupSpriteBlendState( &addBlend, &addIdent, &addRaster, entityInstanceId, kRenderTransAlpha );
 		addIdent.classification         = REMIXAPI_INSTANCE_DYNAMIC_EXT;
 		// Glass-named textures already carry rt_glass_texture opacity in their material:
