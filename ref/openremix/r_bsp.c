@@ -968,18 +968,28 @@ void R_BSP_DrawBrushEntity( cl_entity_t *ent )
 		const model_t *mod = ent->model;
 		if( mod->surfaces && mod->nummodelsurfaces > 0 )
 		{
-			const msurface_t *surf = &mod->surfaces[mod->firstmodelsurface];
-			if( surf->texinfo && surf->texinfo->texture )
+			// A shaft brush may be capped with another texture (c1a1f's spinning spotlight: its
+			// ends are drkmtlt_bord11), so any face of it showing a shaft texture makes it one
+			unsigned int texnum = 0, shaftTex = 0;
+			for( int s = 0; s < mod->nummodelsurfaces && !shaftTex; s++ )
 			{
-				const unsigned int texnum = (unsigned int)surf->texinfo->texture->gl_texturenum;
-				// Fake light shafts: glowing air (remixapi_DrawVolumeShaftsEXT) where the runtime
-				// draws it; else, under fog, the fog's own light replaces them, as in XashRT
-				if( R_Textures_IsShaftTexture( texnum ) && R_Shafts_Add( ent, texnum, amt ))
-					return;
-				if( R_Textures_IsFakeLightShaft( texnum ))
-					return;
-				emisMat = R_Textures_GetEmissiveMaterial( texnum );
+				const msurface_t *surf = &mod->surfaces[mod->firstmodelsurface + s];
+				if( !surf->texinfo || !surf->texinfo->texture )
+					continue;
+				const unsigned int t = (unsigned int)surf->texinfo->texture->gl_texturenum;
+				if( !texnum )
+					texnum = t;
+				if( R_Textures_IsShaftTexture( t ))
+					shaftTex = t;
 			}
+			// Fake light shafts: glowing air (remixapi_DrawVolumeShaftsEXT) where the runtime
+			// draws it; else, under fog, the fog's own light replaces them, as in XashRT
+			if( shaftTex && R_Shafts_Add( ent, shaftTex, amt ))
+				return;
+			if( shaftTex && R_Textures_IsFakeLightShaft( shaftTex ))
+				return;
+			if( texnum )
+				emisMat = R_Textures_GetEmissiveMaterial( shaftTex ? shaftTex : texnum );
 		}
 
 		if( emisMat )
