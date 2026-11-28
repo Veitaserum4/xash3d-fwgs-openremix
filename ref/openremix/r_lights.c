@@ -7,6 +7,7 @@
 #include "r_lights.h"
 #include "r_remix.h"
 #include "r_xashrt.h"
+#include "r_flashlight_cookie.h"
 
 lights_state_t g_lights;
 
@@ -58,7 +59,6 @@ static struct
  * The flashlight's cookie: a texture projected along its beam, the detail a profile cannot hold.
  * rt/cookies/flashlight.png (or .tga/.jpg/.bmp/.dds) next to the executable replaces the built-in one.
  */
-#define FLASHLIGHT_COOKIE_SIZE 256
 #define FLASHLIGHT_COOKIE_FOV  72.0f // its edge where the beam profile ends (36 degrees off axis)
 
 static cvar_t *rt_flsh_cookie = NULL;
@@ -69,88 +69,58 @@ static struct
 	qboolean               ready;
 } s_flashlightCookie;
 
-static float R_Lights_CookieNoise( float x, float y )
-{
-	// Smooth value noise on an integer lattice
-	const int ix = (int)floorf( x ), iy = (int)floorf( y );
-	const float fx = x - ix, fy = y - iy;
-	float corner[4];
-	for( int i = 0; i < 4; i++ )
-	{
-		uint32_t h = (uint32_t)( ix + ( i & 1 )) * 73856093u ^ (uint32_t)( iy + ( i >> 1 )) * 19349663u;
-		h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
-		corner[i] = ( h & 0xffff ) / 65535.0f;
-	}
-	const float sx = fx * fx * ( 3.0f - 2.0f * fx ), sy = fy * fy * ( 3.0f - 2.0f * fy );
-	const float top = corner[0] + ( corner[1] - corner[0] ) * sx, bottom = corner[2] + ( corner[3] - corner[2] ) * sx;
-	return top + ( bottom - top ) * sy;
-}
-
-// A ring around the centre: 1 at radius c, falling off over w
-static float R_Lights_CookieBand( float r, float c, float w )
-{
-	const float d = ( r - c ) / w;
-	return expf( -d * d );
-}
-
 /*
- * The built-in cookie: an LED torch's beam as projected, with a slightly dim die at the centre,
- * faint reflector rings and soft, uneven blotches; the beam profile does the radial falloff
+ * The built-in cookie (assets/flashlight_cookie.png, in r_flashlight_cookie.h): a torch's beam as
+ * projected, white with its pattern in the alpha (the runtime lights by colour times alpha)
  */
 static remixapi_TextureHandle R_Lights_BuildFlashlightCookie( uint64_t hash )
 {
-	const int n = FLASHLIGHT_COOKIE_SIZE;
-	byte *pixels = (byte *)malloc( (size_t)n * n * 4 );
-	if( !pixels || !g_remix.CreateTexture )
+	if( !g_remix.CreateTexture || !gEngfuncs.FS_LoadImage )
+		return NULL;
+
+	rgbdata_t *pic = gEngfuncs.FS_LoadImage( "flashlight_cookie.png", s_flashlightCookiePng, sizeof( s_flashlightCookiePng ));
+	if( !pic )
 	{
-		free( pixels );
+		gEngfuncs.Con_Printf( S_ERROR "ref_openremix: the built-in flashlight cookie could not be decoded\n" );
 		return NULL;
 	}
 
-	for( int y = 0; y < n; y++ )
+	const size_t numPixels = (size_t)pic->width * pic->height;
+	byte *pixels = NULL;
+	if( pic->type == PF_RGBA_32 && pic->size >= numPixels * 4 )
+		pixels = pic->buffer;
+	else if( pic->type == PF_RGB_24 && pic->size >= numPixels * 3 && ( pixels = (byte *)malloc( numPixels * 4 )))
 	{
-		for( int x = 0; x < n; x++ )
+		for( size_t i = 0; i < numPixels; i++ )
 		{
-			const float u = ( x + 0.5f ) / n * 2.0f - 1.0f, v = ( y + 0.5f ) / n * 2.0f - 1.0f;
-			const float r0 = sqrtf( u * u + v * v ); // 1 at the beam's edge
-			const float r = r0 + 0.025f * ( R_Lights_CookieNoise( u * 4.0f + 7.0f, v * 4.0f + 2.0f ) - 0.5f ); // rings wobble
-
-			float value = 1.0f;
-			value *= 1.0f - 0.15f * R_Lights_CookieBand( r0, 0.0f, 0.04f );   // the LED die
-			value *= 1.0f + 0.06f * R_Lights_CookieBand( r, 0.16f, 0.04f );    // the reflector's halo
-			value *= 1.0f - 0.12f * R_Lights_CookieBand( r, 0.26f, 0.045f );   // the gap before the spill
-			value *= 1.0f - 0.06f * R_Lights_CookieBand( r, 0.55f, 0.05f ) - 0.05f * R_Lights_CookieBand( r, 0.78f, 0.06f ); // spill rings
-			value *= 0.90f + 0.10f * R_Lights_CookieNoise( u * 5.0f + 11.0f, v * 5.0f + 3.0f ); // blotches
-			value *= 0.96f + 0.04f * R_Lights_CookieNoise( u * 20.0f, v * 20.0f );              // grain
-			value *= 1.0f - Q_max( 0.0f, ( r0 - 0.96f ) / 0.04f );                             // soft rim
-			value = bound( 0.0f, value, 1.0f );
-
-			// The spill's reflector light is a little warmer than the hotspot
-			const float warm = Q_min( r0, 1.0f ) * 0.06f;
-			byte *p = &pixels[( y * n + x ) * 4];
-			p[0] = (byte)( 255.0f * value );
-			p[1] = (byte)( 255.0f * value * ( 1.0f - warm * 0.5f ));
-			p[2] = (byte)( 255.0f * value * ( 1.0f - warm ));
-			p[3] = 255;
+			memcpy( &pixels[i * 4], &pic->buffer[i * 3], 3 );
+			pixels[i * 4 + 3] = 255;
 		}
 	}
 
-	remixapi_TextureInfo info;
-	memset( &info, 0, sizeof( info ));
-	info.sType     = REMIXAPI_STRUCT_TYPE_TEXTURE_INFO;
-	info.hash      = hash;
-	info.width     = n;
-	info.height    = n;
-	info.depth     = 1;
-	info.mipLevels = 1;
-	info.format    = REMIXAPI_FORMAT_R8G8B8A8_UNORM;
-	info.data      = pixels;
-	info.dataSize  = (uint64_t)n * n * 4;
-
 	remixapi_TextureHandle handle = NULL;
-	if( g_remix.CreateTexture( &info, &handle ) != REMIXAPI_ERROR_CODE_SUCCESS )
-		handle = NULL;
-	free( pixels );
+	if( pixels )
+	{
+		remixapi_TextureInfo info;
+		memset( &info, 0, sizeof( info ));
+		info.sType     = REMIXAPI_STRUCT_TYPE_TEXTURE_INFO;
+		info.hash      = hash;
+		info.width     = pic->width;
+		info.height    = pic->height;
+		info.depth     = 1;
+		info.mipLevels = 1;
+		info.format    = REMIXAPI_FORMAT_R8G8B8A8_UNORM;
+		info.data      = pixels;
+		info.dataSize  = (uint64_t)numPixels * 4;
+		if( g_remix.CreateTexture( &info, &handle ) != REMIXAPI_ERROR_CODE_SUCCESS )
+			handle = NULL;
+	}
+	else
+		gEngfuncs.Con_Printf( S_ERROR "ref_openremix: the built-in flashlight cookie has an unexpected format (%u)\n", pic->type );
+
+	if( pixels && pixels != pic->buffer )
+		free( pixels );
+	gEngfuncs.FS_FreeImage( pic );
 	return handle;
 }
 
