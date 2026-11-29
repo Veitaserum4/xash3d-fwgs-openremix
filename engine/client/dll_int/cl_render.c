@@ -174,6 +174,8 @@ intptr_t CL_RenderGetParm( const int parm, const int arg, const qboolean checkRe
 			return cl.local.health;
 		case PARM_LOCAL_WEAPONS:
 			return (uint32_t)cl.local.weapons;
+		case PARM_MULTIPLAYER_ONLY_GAME:
+			return GI->gamemode == GAME_MULTIPLAYER_ONLY;
 		case PARM_SINGLEPLAYER_GAME:
 			return Host_IsSinglePlayerGame();
 		case PARM_NUMENTITIES:

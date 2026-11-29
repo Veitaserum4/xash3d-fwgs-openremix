@@ -1010,6 +1010,14 @@ player's animations), used when it is installed. NULL: none (no body in reflecti
 #define WEAPON_SUIT_BIT ( 1u << 31 )
 #define XRT_SUITLESS_PLAYER "rt/valve/models_rt/gordon_scientist.mdl" // found from the game's root
 
+// Gordon replaces the player's model only in a single-player game of a game that has one: in
+// Counter-Strike (multiplayer only), playing alone still uses the chosen team model, whose
+// skeleton the weapon models (p_*.mdl) are made for
+static qboolean R_StudioUseSinglePlayerModel( void )
+{
+	return ENGINE_GET_PARM( PARM_SINGLEPLAYER_GAME ) && !ENGINE_GET_PARM( PARM_MULTIPLAYER_ONLY_GAME );
+}
+
 static model_t *R_StudioSinglePlayerModel( void )
 {
 	static int s_exists[2] = { -1, -1 };
@@ -1047,7 +1055,7 @@ static model_t *R_StudioSetupPlayerModel( int index )
 	player_info_t *info = gEngfuncs.pfnPlayerInfo( index );
 	player_model_t *state = &g_studio.player_models[index];
 
-	if( index == gp_cl->playernum && ENGINE_GET_PARM( PARM_SINGLEPLAYER_GAME ))
+	if( index == gp_cl->playernum && R_StudioUseSinglePlayerModel())
 	{
 		model_t *spModel = R_StudioSinglePlayerModel();
 		if( spModel )
@@ -1515,7 +1523,7 @@ void R_DrawPlayerBody( void )
 		return;
 
 	// Playing alone without a model of the player (before the suit, without XashRT): no body
-	if( ENGINE_GET_PARM( PARM_SINGLEPLAYER_GAME ) && !R_StudioSinglePlayerModel())
+	if( R_StudioUseSinglePlayerModel() && !R_StudioSinglePlayerModel())
 		return;
 
 	cl_entity_t *e = CL_GetEntityByIndex( gp_cl->playernum + 1 );

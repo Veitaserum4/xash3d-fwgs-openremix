@@ -360,6 +360,7 @@ typedef enum
 	PARM_GET_ELIGHTS_PTR = -22,
 	PARM_GET_STUDIO_HDR = -23, // current m_pStudioHeader in renderer
 	PARM_LOCAL_WEAPONS  = -24, // cl.local.weapons (Half-Life's suit is bit 31)
+	PARM_MULTIPLAYER_ONLY_GAME = -25, // liblist.gam type "multiplayer_only" (Counter-Strike): no single-player protagonist
 
 	// implemented by ref_dll
 
