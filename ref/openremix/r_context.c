@@ -257,9 +257,40 @@ static void TriCullFace_Stub( TRICULLSTYLE mode )
 	(void)mode;
 }
 
-static void R_FillRenderAPI_Stub( struct render_api_s *api )
+static float R_GetFrameTime_Stub( void )
 {
-	(void)api;
+	return (float)gp_cl->time - (float)gp_cl->oldtime;
+}
+
+static void R_SetCurrentEntity_Stub( struct cl_entity_s *ent ) { (void)ent; }
+static void R_SetCurrentModel_Stub( struct model_s *mod ) { (void)mod; }
+static void GL_SelectTexture_Stub( int tmu ) { (void)tmu; }
+static void GL_LoadTextureMatrix_Stub( const float *m ) { (void)m; }
+static void GL_TexMatrixIdentity_Stub( void ) { }
+static void GL_CleanUpTextureUnits_Stub( int last ) { (void)last; }
+static void GL_TexGen_Stub( unsigned int coord, unsigned int mode ) { (void)coord; (void)mode; }
+static void GL_TextureTarget_Stub( unsigned int target ) { (void)target; }
+static void GL_TexCoordArrayMode_Stub( unsigned int mode ) { (void)mode; }
+static void GL_UpdateTexSize_Stub( int texnum, int w, int h, int d ) { (void)texnum; (void)w; (void)h; (void)d; }
+static void *GL_GetProcAddress_Stub( const char *name ) { (void)name; return NULL; }
+
+// Client DLLs other than Half-Life's (e.g. cs16-client's radar) call these through gRenderAPI
+// without checking for NULL. There is no GL state under Remix, so the GL ones are no-ops.
+static void R_FillRenderAPI( struct render_api_s *api )
+{
+	api->GetFrameTime           = R_GetFrameTime_Stub;
+	api->R_SetCurrentEntity     = R_SetCurrentEntity_Stub;
+	api->R_SetCurrentModel      = R_SetCurrentModel_Stub;
+	api->GL_CreateTexture       = GL_CreateTexture_Hook;
+	api->GL_SelectTexture       = GL_SelectTexture_Stub;
+	api->GL_LoadTextureMatrix   = GL_LoadTextureMatrix_Stub;
+	api->GL_TexMatrixIdentity   = GL_TexMatrixIdentity_Stub;
+	api->GL_CleanUpTextureUnits = GL_CleanUpTextureUnits_Stub;
+	api->GL_TexGen              = GL_TexGen_Stub;
+	api->GL_TextureTarget       = GL_TextureTarget_Stub;
+	api->GL_TexCoordArrayMode   = GL_TexCoordArrayMode_Stub;
+	api->GL_UpdateTexSize       = GL_UpdateTexSize_Stub;
+	api->GL_GetProcAddress      = GL_GetProcAddress_Stub;
 }
 
 static void VGUI_SetupDrawing_Stub( qboolean rect )
@@ -366,7 +397,7 @@ const ref_interface_t gReffuncs =
 	.Vertex3f              = R_UI_TriVertex3f,
 	.CullFace              = R_UI_TriCullFace,
 
-	.R_FillRenderAPI       = R_FillRenderAPI_Stub,
+	.R_FillRenderAPI       = R_FillRenderAPI,
 	.R_FillTriAPI          = R_UI_FillTriAPI,
 	.VGUI_SetupDrawing     = VGUI_SetupDrawing_Stub,
 };

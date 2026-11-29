@@ -973,6 +973,78 @@ void R_UI_TriFlush( void )
 	s_tri3D.batchIndexCount  = 0;
 }
 
+// The renderer's half of the triangle API. Half-Life's client never calls these, but other client
+// DLLs (cs16-client) call them without checking for NULL.
+static void R_UI_TriFog( float color[3], float start, float end, int on )
+{
+	// Remix fog comes from the map's env_fog / volumetrics settings, not from the client
+	(void)color; (void)start; (void)end; (void)on;
+}
+
+static void R_UI_TriFogParams( float density, int fogSkybox )
+{
+	(void)density; (void)fogSkybox;
+}
+
+static void R_UI_ViewFrustum( float *tanX, float *tanY )
+{
+	float width  = ( gpGlobals && gpGlobals->width > 0 )  ? (float)gpGlobals->width  : 1920.0f;
+	float height = ( gpGlobals && gpGlobals->height > 0 ) ? (float)gpGlobals->height : 1080.0f;
+
+	*tanY = tanf( DEG2RAD( RI.fov_y > 0.0f ? RI.fov_y : 75.0f ) * 0.5f );
+	*tanX = *tanY * ( width / height );
+}
+
+// screen is in normalised device coordinates (-1..1, +y up), as in the GL renderer
+static void R_UI_TriScreenToWorld( const float *screen, float *world )
+{
+	const float dist = 4.0f; // the GL renderer's near plane
+	float tanX, tanY;
+	vec3_t dir;
+
+	R_UI_ViewFrustum( &tanX, &tanY );
+	VectorCopy( RI.vforward, dir );
+	VectorMA( dir, screen[0] * tanX, RI.vright, dir );
+	VectorMA( dir, screen[1] * tanY, RI.vup, dir );
+	VectorMA( RI.vieworg, dist, dir, world );
+}
+
+// GL-style column-major matrices for GL_MODELVIEW_MATRIX / GL_PROJECTION_MATRIX
+static void R_UI_TriGetMatrix( const int pname, float *m )
+{
+	memset( m, 0, sizeof( float ) * 16 );
+
+	if( pname == 0x0BA6 ) // GL_MODELVIEW_MATRIX
+	{
+		for( int i = 0; i < 3; i++ )
+		{
+			m[i * 4 + 0] = RI.vright[i];
+			m[i * 4 + 1] = RI.vup[i];
+			m[i * 4 + 2] = -RI.vforward[i];
+		}
+		m[12] = -DotProduct( RI.vright, RI.vieworg );
+		m[13] = -DotProduct( RI.vup, RI.vieworg );
+		m[14] = DotProduct( RI.vforward, RI.vieworg );
+		m[15] = 1.0f;
+	}
+	else if( pname == 0x0BA7 ) // GL_PROJECTION_MATRIX
+	{
+		const float zNear = 4.0f, zFar = 8192.0f;
+		float tanX, tanY;
+
+		R_UI_ViewFrustum( &tanX, &tanY );
+		m[0]  = 1.0f / tanX;
+		m[5]  = 1.0f / tanY;
+		m[10] = -( zFar + zNear ) / ( zFar - zNear );
+		m[11] = -1.0f;
+		m[14] = -2.0f * zFar * zNear / ( zFar - zNear );
+	}
+	else
+	{
+		m[0] = m[5] = m[10] = m[15] = 1.0f;
+	}
+}
+
 void R_UI_FillTriAPI( triangleapi_t *api )
 {
 	if( !api )
@@ -991,6 +1063,10 @@ void R_UI_FillTriAPI( triangleapi_t *api )
 	api->CullFace      = R_UI_TriCullFace;
 	api->SpriteTexture = R_UI_TriSpriteTexture;
 	api->WorldToScreen = R_UI_TriWorldToScreen;
+	api->Fog           = R_UI_TriFog;
+	api->FogParams     = R_UI_TriFogParams;
+	api->ScreenToWorld = R_UI_TriScreenToWorld;
+	api->GetMatrix     = R_UI_TriGetMatrix;
 }
 
 /*
