@@ -29,6 +29,7 @@ GNU General Public License for more details.
 #include <shellapi.h> // CommandLineToArgvW
 #define XASHLIB L"xash.dll"
 #define SDL2LIB L"SDL2.dll"
+#define SDL3LIB L"SDL3.dll"
 
 extern "C"
 {
@@ -90,11 +91,15 @@ static const char *GetStringLastError()
 static void Sys_LoadEngine( void )
 {
 #if XASH_WIN32
-	HMODULE hSDL = LoadLibraryExW( SDL2LIB, NULL, LOAD_LIBRARY_AS_DATAFILE );
+	// The engine is built against SDL2 or SDL3: either one next to it will do. Checking only
+	// for SDL2 passed only where some other program had put an SDL2.dll on the PATH.
+	HMODULE hSDL = LoadLibraryExW( SDL3LIB, NULL, LOAD_LIBRARY_AS_DATAFILE );
+	if( !hSDL )
+		hSDL = LoadLibraryExW( SDL2LIB, NULL, LOAD_LIBRARY_AS_DATAFILE );
 
 	if( !hSDL )
 	{
-		Launch_Error("Unable to load %ls: %s", SDL2LIB, GetStringLastError( ));
+		Launch_Error("Unable to load %ls: %s", SDL3LIB, GetStringLastError( ));
 		return;
 	}
 
