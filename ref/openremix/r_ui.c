@@ -883,6 +883,11 @@ void R_UI_TriFlush( void )
 	unsigned int batchTex = s_tri3D.activeBatchTexture ? s_tri3D.activeBatchTexture : g_currentBoundTexture;
 	int mode = s_tri3D.activeBatchMode ? s_tri3D.activeBatchMode : ( s_tri3D.renderMode ? s_tri3D.renderMode : kRenderTransAdd );
 
+	// Triangles drawn by the client DLL itself (its own effects): what texture, in what mode
+	if( batchTex < MAX_REMIX_TEXTURES && R_DebugFirstTime( g_remixTextures[batchTex].name, (uint32_t)mode | 0x80000000u ))
+		gEngfuncs.Con_Printf( "triapi: texture %s (%u) rendermode %d first colour 0x%08x\n", g_remixTextures[batchTex].name, batchTex, mode,
+		                      s_tri3D.batchVertexCount ? s_tri3D.batchVertices[0].color : 0 );
+
 	// Additive sprite geometry (beams, client glow effects) goes to the path tracer with a
 	// self-illuminated material so it emits light; everything else stays a raster overlay
 	remixapi_MaterialHandle fxMat = NULL;

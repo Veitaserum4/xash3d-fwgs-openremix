@@ -45,6 +45,7 @@ typedef struct dynamic_mesh_slot_s
 dynamic_mesh_slot_t    *R_AllocDynamicMeshSlot( void );
 remixapi_MaterialHandle R_GetSpriteMaterial( int texnum );
 int                     R_Sprite_TracedClass( void );
+qboolean                R_DebugFirstTime( const char *name, uint32_t properties );
 void                    R_Sprite_LitOverlay( remixapi_InstanceIdentityEXT *ident, remixapi_InstanceRasterStateEXT *raster,
                                              remixapi_InstanceInfoSpriteEXT *sprite );
 void                    R_SetupSpriteBlendState( remixapi_InstanceInfoBlendEXT *pBlend,

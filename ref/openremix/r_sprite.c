@@ -395,6 +395,26 @@ static uint32_t R_SpriteDebugHash( const char *name )
 }
 
 /*
+ * R_DebugFirstTime - With rt_debug on: true the first time this name with these properties is
+ * drawn (a few hundred kinds), for a line saying how it is drawn
+ */
+qboolean R_DebugFirstTime( const char *name, uint32_t properties )
+{
+	static uint32_t seen[512];
+	static int numSeen;
+
+	if( !rt_sprite_debug || rt_sprite_debug->value <= 0.0f || numSeen >= ARRAYSIZE( seen ))
+		return false;
+
+	const uint32_t key = R_SpriteDebugHash( name ? name : "" ) ^ ( properties * 2654435761u );
+	for( int i = 0; i < numSeen; i++ )
+		if( seen[i] == key )
+			return false;
+	seen[numSeen++] = key;
+	return true;
+}
+
+/*
  * R_DrawGlareHalo - A glare sprite as a halo: the runtime blurs a source's silhouette and adds
  * the glow around it, depth-tested, after tone mapping, as a lens would bloom the light. The
  * source is a speck at the sprite's centre, so the glow has no hole where the silhouette is
@@ -478,6 +498,8 @@ void R_DrawSpriteModel( cl_entity_t *e )
 		if( !known && numSeen < ARRAYSIZE( seen ))
 		{
 			seen[numSeen++] = key;
+			gEngfuncs.Con_Printf( "sprite: %s texformat %d color %d %d %d\n", e->model->name, ((msprite_t *)e->model->cache.data)->texFormat,
+			                      e->curstate.rendercolor.r, e->curstate.rendercolor.g, e->curstate.rendercolor.b );
 			gEngfuncs.Con_Printf( "sprite: %s ent %d rendermode %d renderfx %d amt %d scale %.2f origin %.0f %.0f %.0f\n", e->model->name, e->index,
 			                      e->curstate.rendermode, e->curstate.renderfx, e->curstate.renderamt, e->curstate.scale, e->origin[0], e->origin[1], e->origin[2] );
 		}

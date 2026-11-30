@@ -8,6 +8,7 @@
 #include "r_remix.h"
 #include "r_studioint.h"
 #include "r_xashrt.h"
+#include "r_sprite.h"
 
 // Set while R_DrawPlayerBody draws the local player's body (reflection-only instances)
 static qboolean s_drawingPlayerBody = false;
@@ -624,6 +625,15 @@ static void R_StudioSubmitMeshToRemix( int bodypartIdx, int submodelIdx, int mes
 {
 	const qboolean isViewModel = ( RI.currententity == tr.viewent );
 	short *ptricmds = (short *)((byte *)m_pStudioHeader + pmesh->triindex);
+
+	if( ptexture && RI.currentmodel && RI.currententity )
+	{
+		const entity_state_t *st = &RI.currententity->curstate;
+		if( R_DebugFirstTime( ptexture->name, (uint32_t)st->rendermode | (uint32_t)ptexture->flags << 8 ) )
+			gEngfuncs.Con_Printf( "studio: %s texture %s flags 0x%x ent %d rendermode %d renderfx %d amt %d color %d %d %d\n",
+			                      RI.currentmodel->name, ptexture->name, ptexture->flags, RI.currententity->index, st->rendermode,
+			                      st->renderfx, st->renderamt, st->rendercolor.r, st->rendercolor.g, st->rendercolor.b );
+	}
 
 	float s = ( ptexture && ptexture->width > 0 ) ? ( 1.0f / (float)ptexture->width ) : ( 1.0f / 64.0f );
 	float t = ( ptexture && ptexture->height > 0 ) ? ( 1.0f / (float)ptexture->height ) : ( 1.0f / 64.0f );
