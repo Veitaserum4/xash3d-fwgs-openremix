@@ -22,6 +22,7 @@ static int  s_numGlassTextures = 0;
 static cvar_t *rt_emis         = NULL;
 static cvar_t *rt_glass        = NULL;
 static cvar_t *rt_fx_emis      = NULL;
+static cvar_t *rt_model_fx_emis = NULL;
 static cvar_t *rt_glass_texture = NULL;
 static cvar_t *rt_chrome        = NULL;
 static cvar_t *rt_liquid_emis   = NULL;
@@ -438,6 +439,7 @@ void R_Textures_Init( void )
 		rt_chrome_roughness = gEngfuncs.Cvar_Get( "rt_chrome_roughness", "0.3", FCVAR_ARCHIVE, "Roughness of path-traced model chrome; applies on model load" );
 		rt_chrome_reflectance = gEngfuncs.Cvar_Get( "rt_chrome_reflectance", "0.6", FCVAR_ARCHIVE, "Reflectance of path-traced model chrome (steel ~0.6, polished silver ~0.95); applies on model load" );
 		rt_fx_emis      = gEngfuncs.Cvar_Get( "rt_fx_emis", "4.0", FCVAR_ARCHIVE, "Emission intensity of path-traced additive effects (beams, glow sprites); applies on texture load" );
+		rt_model_fx_emis = gEngfuncs.Cvar_Get( "rt_model_fx_emis", "4", FCVAR_ARCHIVE, "Glow of additive model parts (fire, muzzle flashes), relative to other additive effects (rt_fx_emis)" );
 		rt_refr_glass   = gEngfuncs.Cvar_Get( "rt_refr_glass", "1.52", FCVAR_ARCHIVE, "Glass index of refraction (matching xash-rt)" );
 		rt_glass_dist   = gEngfuncs.Cvar_Get( "rt_glass_dist", "2000.0", FCVAR_ARCHIVE, "Glass transmittance measurement distance" );
 		rt_glass_thin   = gEngfuncs.Cvar_Get( "rt_glass_thin", "0", FCVAR_ARCHIVE, "Force thin-wall glass sheet mode without refraction" );
@@ -983,6 +985,23 @@ remixapi_MaterialHandle R_Textures_GetFxSpriteMaterial( unsigned int texnum )
 	if( texnum > 0 && texnum < MAX_REMIX_TEXTURES && g_remixTextures[texnum].registered )
 		return g_remixTextures[texnum].fxClampMatHandle ? g_remixTextures[texnum].fxClampMatHandle : g_remixTextures[texnum].fxMatHandle;
 	return NULL;
+}
+
+/*
+ * R_Textures_GetFxStudioMaterial - The additive variant of a model texture (STUDIO_NF_ADDITIVE, or
+ * a model drawn in additive render mode: flames, muzzle flashes), made from its kept pixels the
+ * first time it is drawn so
+ */
+remixapi_MaterialHandle R_Textures_GetFxStudioMaterial( unsigned int texnum )
+{
+	if( texnum == 0 || texnum >= MAX_REMIX_TEXTURES || !g_remixTextures[texnum].registered )
+		return NULL;
+	remix_texture_t *entry = &g_remixTextures[texnum];
+	if( !entry->fxMatHandle && entry->pixels && entry->pixelsName )
+		R_Textures_CreateFx( entry, entry->pixelsName, entry->width, entry->height, entry->pixels );
+	if( !entry->fxMatHandle )
+		return NULL;
+	return R_Textures_GetFxMaterialScaled( texnum, rt_model_fx_emis && rt_model_fx_emis->value > 0.0f ? rt_model_fx_emis->value : 1.0f );
 }
 
 qboolean R_Textures_IsShaftTexture( unsigned int texnum )

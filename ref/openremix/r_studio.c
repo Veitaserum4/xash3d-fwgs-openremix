@@ -754,6 +754,15 @@ static void R_StudioSubmitMeshToRemix( int bodypartIdx, int submodelIdx, int mes
 	surface.skinning_hasvalue = 0;
 	surface.material          = R_Textures_GetOrCreateForStudio( ptexture, m_pStudioHeader );
 
+	// Additive meshes (STUDIO_NF_ADDITIVE textures, models in additive render mode: flames, muzzle
+	// flashes) add their light: as the effects do, a self-illuminated variant blended by coverage,
+	// its alpha the texel's brightness. Drawn opaque, their black backgrounds showed
+	const qboolean additive = ( ptexture && FBitSet( ptexture->flags, STUDIO_NF_ADDITIVE )) ||
+	                          ( RI.currententity && RI.currententity->curstate.rendermode == kRenderTransAdd );
+	remixapi_MaterialHandle fxMat = additive && ptexture ? R_Textures_GetFxStudioMaterial( (unsigned int)ptexture->index ) : NULL;
+	if( fxMat )
+		surface.material = fxMat;
+
 	// Extensions for in-place GPU BLAS update and motion vectors
 	remixapi_MeshInfoMotionEXT motionExt;
 	memset( &motionExt, 0, sizeof( motionExt ) );
@@ -803,7 +812,7 @@ static void R_StudioSubmitMeshToRemix( int bodypartIdx, int submodelIdx, int mes
 	if( FBitSet( g_nFaceFlags, STUDIO_NF_MASKED ) )
 		categoryFlags |= REMIXAPI_INSTANCE_CATEGORY_BIT_ALPHA_BLEND_TO_CUTOUT;
 
-	if( FBitSet( g_nFaceFlags, STUDIO_NF_ADDITIVE ) || ( RI.currententity && RI.currententity->curstate.rendermode == kRenderTransAdd ) )
+	if( !fxMat && ( FBitSet( g_nFaceFlags, STUDIO_NF_ADDITIVE ) || ( RI.currententity && RI.currententity->curstate.rendermode == kRenderTransAdd )))
 		categoryFlags |= REMIXAPI_INSTANCE_CATEGORY_BIT_LEGACY_EMISSIVE;
 
 	// USD modding replacement hash extension
@@ -814,6 +823,20 @@ static void R_StudioSubmitMeshToRemix( int bodypartIdx, int submodelIdx, int mes
 	identityExt.instanceId     = geomHash;
 	identityExt.classification = REMIXAPI_INSTANCE_DYNAMIC_EXT;
 	identityExt.rasterVisible  = 1;
+
+	remixapi_InstanceRasterStateEXT rasterState;
+	remixapi_InstanceInfoBlendEXT blendExt;
+	if( fxMat )
+	{
+		// Coverage blend at the entity's amount (its fade), the colour the texture's
+		R_SetupSpriteBlendState( &blendExt, NULL, &rasterState, 0, kRenderTransAlpha );
+		const float amount = RI.currententity && RI.currententity->curstate.rendermode != kRenderNormal ? tr.blend : 1.0f;
+		const uint32_t a = (uint32_t)bound( 0, (int)( amount * 255.0f ), 255 );
+		blendExt.tFactor = ( a << 24 ) | 0x00FFFFFFu;
+		blendExt.textureColorArg2Source = 3; // Factor
+		blendExt.textureAlphaArg2Source = 3; // Factor
+		identityExt.pNext = &blendExt;
+	}
 
 	remixapi_InstanceInfoReplacementHashEXT replaceExt;
 	memset( &replaceExt, 0, sizeof( replaceExt ) );
