@@ -847,8 +847,8 @@ static void R_Textures_CreateFx( remix_texture_t *entry, const char *name, uint3
 	}
 
 	matInfo.hash      ^= 0x434C414D50000000ULL; // "CLAMP"
-	matInfo.wrapModeU  = 3;
-	matInfo.wrapModeV  = 3;
+	matInfo.wrapModeU  = 0; // Clamp to edge (Remix encoding: 3 clamps to a transparent black border)
+	matInfo.wrapModeV  = 0;
 	if( g_remix.CreateMaterial( &matInfo, &entry->fxClampMatHandle ) != REMIXAPI_ERROR_CODE_SUCCESS )
 		entry->fxClampMatHandle = NULL;
 }
@@ -885,8 +885,8 @@ remixapi_MaterialHandle R_Textures_CreateSkyMaterial( unsigned int texnum, float
 	matInfo.hash          = entry->texHash ^ 0x5C1B0F0E5C1B0F0EULL ^ (uint64_t)( brightness * 1000.0f ) ^ ( repeat ? 0x8000000000000000ULL : 0 );
 	matInfo.albedoTexture = hashStr;
 	matInfo.filterMode    = 1; // Linear
-	matInfo.wrapModeU     = repeat ? 1 : 3; // Wrap or clamp
-	matInfo.wrapModeV     = repeat ? 1 : 3;
+	matInfo.wrapModeU     = repeat ? 1 : 0; // Wrap or clamp to edge (3, clamp to border, drew the box's edges dark)
+	matInfo.wrapModeV     = repeat ? 1 : 0;
 
 	remixapi_MaterialHandle handle = NULL;
 	if( g_remix.CreateMaterial( &matInfo, &handle ) != REMIXAPI_ERROR_CODE_SUCCESS )
