@@ -436,6 +436,7 @@ qboolean Remix_LoadAndInitialize( const char *custom_path )
 	g_remixExt.AddSceneInstances    = (PFN_remixapi_AddSceneInstancesEXT)R_Remix_Symbol( hDll, "remixapi_AddSceneInstancesEXT" );
 	g_remixExt.RemoveSceneInstances = (PFN_remixapi_RemoveSceneInstancesEXT)R_Remix_Symbol( hDll, "remixapi_RemoveSceneInstancesEXT" );
 	g_remixExt.DrawSceneInstances   = (PFN_remixapi_DrawSceneInstancesEXT)R_Remix_Symbol( hDll, "remixapi_DrawSceneInstancesEXT" );
+	g_remixExt.BackdropSupported    = (PFN_remixapi_InstanceBackdropSupportedEXT)R_Remix_Symbol( hDll, "remixapi_InstanceBackdropSupportedEXT" );
 	gEngfuncs.Con_Reportf( "ref_openremix: runtime extensions: config defaults %s, volume shafts %s, lit sprites %s\n",
 	                      g_remixExt.SetConfigDefault ? "yes" : "no", g_remixExt.DrawVolumeShafts ? "yes" : "no", g_remixExt.SpriteLitSupported ? "yes" : "no" );
 	g_remixState.hRemixDll = hDll;

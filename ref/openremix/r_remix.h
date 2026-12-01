@@ -36,6 +36,7 @@ typedef struct
 	PFN_remixapi_AddSceneInstancesEXT     AddSceneInstances;
 	PFN_remixapi_RemoveSceneInstancesEXT  RemoveSceneInstances;
 	PFN_remixapi_DrawSceneInstancesEXT    DrawSceneInstances;
+	PFN_remixapi_InstanceBackdropSupportedEXT BackdropSupported;
 } ref_remix_ext_t;
 extern ref_remix_ext_t g_remixExt;
 // A runtime export outside the interface table, or NULL

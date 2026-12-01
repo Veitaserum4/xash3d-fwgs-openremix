@@ -17,6 +17,8 @@ bsp_state_t g_bspState;
 //
 // 64-bit FNV-1a Hash Helper
 //
+static remixapi_MeshHandle s_skyPortalMesh; // R_BSP_BuildSkyPortals
+
 static inline uint64_t R_HashString64( const char *str )
 {
 	uint64_t hash = 14695981039346656037ULL;
@@ -529,8 +531,13 @@ static remixapi_MeshHandle R_BSP_BuildMeshFromSurfaces( const model_t *mod, int 
 			R_BSP_AppendVertex( b, &v );
 		}
 
-		for( int k = 0; k < numFaceTris * 3; k++ )
-			R_BSP_AppendIndex( b, baseVertex + faceTris[k] );
+		// Wound clockwise about the face normal: Remix's front face (the world is drawn one sided)
+		for( int k = 0; k < numFaceTris * 3; k += 3 )
+		{
+			R_BSP_AppendIndex( b, baseVertex + faceTris[k + 0] );
+			R_BSP_AppendIndex( b, baseVertex + faceTris[k + 2] );
+			R_BSP_AppendIndex( b, baseVertex + faceTris[k + 1] );
+		}
 	}
 
 	// Count buckets with valid triangles
@@ -640,6 +647,10 @@ void R_BSP_Teardown( void )
 		g_remixExt.RemoveSceneInstances( &g_bspState.worldSceneInstance, 1 );
 	g_bspState.worldSceneInstance = 0;
 
+	if( s_skyPortalMesh && g_remix.DestroyMesh )
+		g_remix.DestroyMesh( s_skyPortalMesh );
+	s_skyPortalMesh = NULL;
+
 	if( g_bspState.worldMesh && g_remix.DestroyMesh )
 	{
 		g_remix.DestroyMesh( g_bspState.worldMesh );
@@ -671,8 +682,130 @@ void R_BSP_Shutdown( void )
 
 static int s_brushLogCount = 0;
 
+static cvar_t *rt_world_double_sided;
+
+/*
+ * Sky brushes as openings onto the sky. GoldSrc draws a sky brush's faces as the sky, hiding what
+ * lies past them: Xen's maps wall off the parts of the world a place should not see with sky
+ * brushes in mid air. Left out, those parts showed through as boxes floating in the sky. The
+ * runtime's backdrop portal: a camera ray crossing a face's front sees the sky past it, nothing
+ * else; no other ray meets it (the sun and the sky still light the world through it)
+ */
+
+static qboolean R_BSP_SkyPortalsSupported( void )
+{
+	return g_remixExt.BackdropSupported && g_remixExt.BackdropSupported() == REMIXAPI_ERROR_CODE_SUCCESS;
+}
+
+static void R_BSP_BuildSkyPortals( const model_t *world )
+{
+	if( !world || !g_remix.CreateMesh || !R_BSP_SkyPortalsSupported() )
+		return;
+
+	uint32_t maxVerts = 0;
+	for( int s = 0; s < world->nummodelsurfaces; s++ )
+		if( FBitSet( world->surfaces[s].flags, SURF_DRAWSKY ) && world->surfaces[s].numedges >= 3 )
+			maxVerts += (uint32_t)Q_min( world->surfaces[s].numedges, 64 );
+	if( !maxVerts )
+		return;
+
+	remixapi_HardcodedVertex *verts = (remixapi_HardcodedVertex *)Mem_Calloc( r_temppool, sizeof( *verts ) * maxVerts );
+	uint32_t *indices = (uint32_t *)Mem_Calloc( r_temppool, sizeof( *indices ) * maxVerts * 3 );
+	uint32_t numVerts = 0, numIndices = 0;
+
+	for( int s = 0; s < world->nummodelsurfaces; s++ )
+	{
+		const msurface_t *surf = &world->surfaces[s];
+		if( !FBitSet( surf->flags, SURF_DRAWSKY ) || surf->numedges < 3 || !surf->plane )
+			continue;
+
+		vec3_t normal, pts[64];
+		if( surf->flags & SURF_PLANEBACK )
+			VectorNegate( surf->plane->normal, normal );
+		else
+			VectorCopy( surf->plane->normal, normal );
+
+		int n = Q_min( surf->numedges, 64 );
+		for( int i = 0; i < n; i++ )
+			R_BSP_GetEdgePosition( world, surf, i, pts[i] );
+		n = R_BSP_RemoveDuplicates( n, pts );
+		if( n < 3 )
+			continue;
+
+		int tris[62 * 3];
+		const int numTris = R_BSP_TriangulateFace( n, (const vec3_t *)pts, normal, tris );
+		for( int i = 0; i < n; i++ )
+		{
+			remixapi_HardcodedVertex *v = &verts[numVerts + i];
+			VectorCopy( pts[i], v->position );
+			VectorCopy( normal, v->normal );
+			v->color = 0xFFFFFFFF;
+		}
+		for( int k = 0; k < numTris * 3; k += 3 ) // as the world's: clockwise is the front
+		{
+			indices[numIndices++] = numVerts + tris[k + 0];
+			indices[numIndices++] = numVerts + tris[k + 2];
+			indices[numIndices++] = numVerts + tris[k + 1];
+		}
+		numVerts += n;
+	}
+
+	if( numIndices )
+	{
+		remixapi_MeshInfoSurfaceTriangles surface;
+		memset( &surface, 0, sizeof( surface ));
+		surface.vertices_values = verts;
+		surface.vertices_count  = numVerts;
+		surface.indices_values  = indices;
+		surface.indices_count   = numIndices;
+		surface.material        = R_Textures_GetOrCreateForBSP( NULL, world );
+
+		remixapi_MeshInfo info;
+		memset( &info, 0, sizeof( info ));
+		info.sType           = REMIXAPI_STRUCT_TYPE_MESH_INFO;
+		info.hash            = R_HashString64( world->name ) ^ 0x534B59504F5254ULL; // "SKYPORT"
+		info.surfaces_values = &surface;
+		info.surfaces_count  = 1;
+		if( g_remix.CreateMesh( &info, &s_skyPortalMesh ) != REMIXAPI_ERROR_CODE_SUCCESS )
+			s_skyPortalMesh = NULL;
+	}
+
+	Mem_Free( verts );
+	Mem_Free( indices );
+}
+
+static void R_BSP_DrawSkyPortals( void )
+{
+	if( !s_skyPortalMesh || !g_remix.DrawInstance )
+		return;
+
+	remixapi_InstanceIdentityEXT identityExt;
+	memset( &identityExt, 0, sizeof( identityExt ));
+	identityExt.sType          = REMIXAPI_STRUCT_TYPE_INSTANCE_IDENTITY_EXT;
+	identityExt.instanceId     = ( g_bspState.worldMeshHash ? g_bspState.worldMeshHash : 1ULL ) ^ 0x534B59504F5254ULL;
+	identityExt.classification = REMIXAPI_INSTANCE_STATIC_EXT;
+	identityExt.rasterVisible  = 1;
+
+	remixapi_InstanceInfoBackdropEXT backdrop;
+	memset( &backdrop, 0, sizeof( backdrop ));
+	backdrop.sType = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO_BACKDROP_EXT;
+	backdrop.pNext = &identityExt;
+	backdrop.role  = REMIXAPI_INSTANCE_BACKDROP_PORTAL_EXT;
+
+	remixapi_InstanceInfo instance;
+	memset( &instance, 0, sizeof( instance ));
+	instance.sType       = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO;
+	instance.pNext       = &backdrop;
+	instance.mesh        = s_skyPortalMesh;
+	instance.transform   = (remixapi_Transform){ .matrix = { { 1.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f, 0.0f } } };
+	instance.doubleSided = 0;
+	g_remix.DrawInstance( &instance );
+}
+
 void R_BSP_NewMap( model_t *worldmodel )
 {
+	if( !rt_world_double_sided )
+		rt_world_double_sided = gEngfuncs.Cvar_Get( "rt_world_double_sided", "0", FCVAR_ARCHIVE, "Draw the map's own faces from behind too (GoldSrc draws them one sided); applies on map load" );
 	R_BSP_Teardown();
 	s_brushLogCount = 0;
 
@@ -683,6 +816,7 @@ void R_BSP_NewMap( model_t *worldmodel )
 	uint64_t worldHash = R_HashString64( worldmodel->name );
 	g_bspState.worldMeshHash = worldHash;
 	g_bspState.worldMesh = R_BSP_BuildMeshFromSurfaces( worldmodel, 0, worldmodel->nummodelsurfaces, worldHash, false, false, false );
+	R_BSP_BuildSkyPortals( worldmodel );
 
 	gEngfuncs.Con_Reportf( "^2ref_openremix: Built static world BLAS for %s (handle %p, hash 0x%llx)^7\n",
 	                       worldmodel->name, (void *)g_bspState.worldMesh, (unsigned long long)worldHash );
@@ -705,7 +839,10 @@ void R_BSP_NewMap( model_t *worldmodel )
 		instance.categoryFlags = REMIXAPI_INSTANCE_CATEGORY_BIT_IGNORE_BAKED_LIGHTING;
 		instance.mesh          = g_bspState.worldMesh;
 		instance.transform     = (remixapi_Transform){ .matrix = { { 1.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f, 0.0f } } };
-		instance.doubleSided   = 1;
+		// One sided, as GoldSrc draws the world (back faces culled): its hull is closed, so where
+		// the player can be every face is seen from its front, and the inward-facing walls of
+		// sealed rooms out in Xen's sky are not boxes floating there
+		instance.doubleSided   = rt_world_double_sided && rt_world_double_sided->value > 0.0f;
 		if( g_remixExt.AddSceneInstances( &instance, 1, &g_bspState.worldSceneInstance ) != REMIXAPI_ERROR_CODE_SUCCESS )
 			g_bspState.worldSceneInstance = 0;
 	}
@@ -941,6 +1078,7 @@ void R_BSP_DrawWorld( void )
 		const remixapi_Transform identity = { .matrix = { { 1.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f, 0.0f } } };
 		g_remixExt.DrawSceneInstances( NULL );
 		R_Decals_DrawModel( tr.worldmodel, &identity, g_bspState.worldMeshHash ? g_bspState.worldMeshHash : 1ULL, true );
+		R_BSP_DrawSkyPortals();
 		return;
 	}
 
@@ -968,9 +1106,10 @@ void R_BSP_DrawWorld( void )
 	instance.categoryFlags = REMIXAPI_INSTANCE_CATEGORY_BIT_IGNORE_BAKED_LIGHTING;
 	instance.mesh          = g_bspState.worldMesh;
 	instance.transform     = identityTransform;
-	instance.doubleSided   = 1;
+	instance.doubleSided   = rt_world_double_sided && rt_world_double_sided->value > 0.0f;
 
 	remixapi_ErrorCode err = g_remix.DrawInstance( &instance );
+	R_BSP_DrawSkyPortals();
 	R_Decals_DrawModel( tr.worldmodel, &identityTransform, identityExt.instanceId, true );
 	if( err != REMIXAPI_ERROR_CODE_SUCCESS )
 	{
