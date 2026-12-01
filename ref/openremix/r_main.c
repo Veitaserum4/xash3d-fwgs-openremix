@@ -376,6 +376,14 @@ qboolean R_Init( void )
 	return true;
 }
 
+// Destroying the runtime's objects one by one when it shuts down after: Shutdown releases them all
+// at once, and each Destroy call costs (a map's few thousand textures and materials: seconds of an
+// unresponsive window on quitting)
+static remixapi_ErrorCode REMIXAPI_CALL R_DestroyMaterial_Skip( remixapi_MaterialHandle h ) { (void)h; return REMIXAPI_ERROR_CODE_SUCCESS; }
+static remixapi_ErrorCode REMIXAPI_CALL R_DestroyMesh_Skip( remixapi_MeshHandle h ) { (void)h; return REMIXAPI_ERROR_CODE_SUCCESS; }
+static remixapi_ErrorCode REMIXAPI_CALL R_DestroyLight_Skip( remixapi_LightHandle h ) { (void)h; return REMIXAPI_ERROR_CODE_SUCCESS; }
+static remixapi_ErrorCode REMIXAPI_CALL R_DestroyTexture_Skip( remixapi_TextureHandle h ) { (void)h; return REMIXAPI_ERROR_CODE_SUCCESS; }
+
 void R_Shutdown( void )
 {
 	if( !tr.initialized )
@@ -386,6 +394,15 @@ void R_Shutdown( void )
 	if( s_warmupLight && g_remix.DestroyLight )
 		g_remix.DestroyLight( s_warmupLight );
 	s_warmupLight = NULL;
+
+	// The subsystems forget their objects; the runtime's Shutdown (R_Remix_Shutdown) frees them
+	if( g_remix.Shutdown )
+	{
+		g_remix.DestroyMaterial = R_DestroyMaterial_Skip;
+		g_remix.DestroyMesh     = R_DestroyMesh_Skip;
+		g_remix.DestroyLight    = R_DestroyLight_Skip;
+		g_remix.DestroyTexture  = R_DestroyTexture_Skip;
+	}
 
 	// Shutdown rendering subsystems
 	R_Lights_Shutdown();
