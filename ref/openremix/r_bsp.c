@@ -32,6 +32,83 @@ static inline uint64_t R_HashString64( const char *str )
 //
 // Edge Position Extraction
 //
+static int R_BSP_GetEdgeVertex( const model_t *mod, const msurface_t *fa, int i )
+{
+	const int lindex = mod->surfedges[fa->firstedge + i];
+
+	if( mod->flags & MODEL_QBSP2 )
+		return lindex > 0 ? (int)mod->edges32[lindex].v[0] : (int)mod->edges32[-lindex].v[1];
+	return lindex > 0 ? (int)mod->edges16[lindex].v[0] : (int)mod->edges16[-lindex].v[1];
+}
+
+/*
+ * R_BSP_IsOffsetFace - Faces drawn a hair out along their normal: glass, cutouts ({) and brush
+ * entities' faces but their water and sky. See R_BSP_BuildOffsets
+ */
+static qboolean R_BSP_IsOffsetFace( const model_t *mod, const msurface_t *surf, qboolean isGlass )
+{
+	const texture_t *tex = surf->texinfo ? surf->texinfo->texture : NULL;
+	return isGlass || ( tex && tex->name[0] == '{' ) ||
+	       ( mod != tr.worldmodel && !FBitSet( surf->flags, SURF_DRAWTURB | SURF_DRAWSKY ));
+}
+
+#define BSP_FACE_OFFSET 0.1f
+
+/*
+ * R_BSP_BuildOffsets - One offset per vertex of the offset faces (by vertex index): the one that
+ * moves every such face it is a corner of out along its normal by BSP_FACE_OFFSET. Faces moved
+ * each along its own normal parted at their shared edges (a crack round every door and the
+ * tram); moved by their vertices they stay closed. Solved by projecting onto each face's
+ * constraint in turn (Kaczmarz), a few passes; NULL: no offset faces
+ */
+static vec3_t *R_BSP_BuildOffsets( const model_t *mod, int firstSurf, int numSurfs, qboolean isGlass )
+{
+	vec3_t *offsets = NULL;
+
+	for( int pass = 0; pass < 8; pass++ )
+	{
+		for( int s = 0; s < numSurfs; s++ )
+		{
+			const msurface_t *surf = &mod->surfaces[firstSurf + s];
+			if( surf->numedges < 3 || !surf->plane || !R_BSP_IsOffsetFace( mod, surf, isGlass ))
+				continue;
+
+			if( !offsets )
+			{
+				offsets = (vec3_t *)Mem_Calloc( r_temppool, sizeof( vec3_t ) * mod->numvertexes );
+				if( !offsets )
+					return NULL;
+			}
+
+			vec3_t n;
+			if( surf->flags & SURF_PLANEBACK )
+				VectorNegate( surf->plane->normal, n );
+			else
+				VectorCopy( surf->plane->normal, n );
+
+			for( int i = 0; i < surf->numedges && i < 64; i++ )
+			{
+				const int v = R_BSP_GetEdgeVertex( mod, surf, i );
+				if( v < 0 || v >= mod->numvertexes )
+					continue;
+				const float miss = BSP_FACE_OFFSET - DotProduct( offsets[v], n );
+				VectorMA( offsets[v], miss, n, offsets[v] );
+			}
+		}
+		if( !offsets )
+			return NULL;
+	}
+
+	// Faces meeting back to back at a vertex cannot all be satisfied: never more than a hair
+	for( int v = 0; v < mod->numvertexes; v++ )
+	{
+		const float len = VectorLength( offsets[v] );
+		if( len > BSP_FACE_OFFSET * 3.0f )
+			VectorScale( offsets[v], BSP_FACE_OFFSET * 3.0f / len, offsets[v] );
+	}
+	return offsets;
+}
+
 static void R_BSP_GetEdgePosition( const model_t *mod, const msurface_t *fa, int i, vec3_t out_pos )
 {
 	const int lindex = mod->surfedges[fa->firstedge + i];
@@ -322,6 +399,8 @@ static remixapi_MeshHandle R_BSP_BuildMeshFromSurfaces( const model_t *mod, int 
 	if( !buckets )
 		return NULL;
 
+	vec3_t *offsets = R_BSP_BuildOffsets( mod, firstSurf, numSurfs, isGlass );
+
 	// Populate buckets
 	for( int s = 0; s < numSurfs; s++ )
 	{
@@ -398,9 +477,16 @@ static remixapi_MeshHandle R_BSP_BuildMeshFromSurfaces( const model_t *mod, int 
 			numVerts = 64; // Sanity limit for bsp convex polygon
 
 		vec3_t polyPositions[64];
+		const qboolean offsetFace = offsets && R_BSP_IsOffsetFace( mod, surf, isGlass );
 		for( int i = 0; i < numVerts; i++ )
 		{
 			R_BSP_GetEdgePosition( mod, surf, i, polyPositions[i] );
+			if( offsetFace )
+			{
+				const int v = R_BSP_GetEdgeVertex( mod, surf, i );
+				if( v >= 0 && v < mod->numvertexes )
+					VectorAdd( polyPositions[i], offsets[v], polyPositions[i] );
+			}
 		}
 
 		numVerts = R_BSP_RemoveDuplicates( numVerts, polyPositions );
@@ -419,12 +505,7 @@ static remixapi_MeshHandle R_BSP_BuildMeshFromSurfaces( const model_t *mod, int 
 		// faces (generic46, dark red) in the wall's plane facing into it, culled by the GL renderer
 		// but hit by turns with the wall here (red teeth flickering through the rungs). A hair out
 		// along its own normal, a face against a wall is behind it and one on a wall in front
-		if( isGlass || ( surfTexture && surfTexture->name[0] == '{' ) ||
-		    ( mod != tr.worldmodel && !FBitSet( surf->flags, SURF_DRAWTURB | SURF_DRAWSKY )))
-		{
-			for( int i = 0; i < numVerts; i++ )
-				VectorMA( polyPositions[i], 0.1f, faceNormal, polyPositions[i] );
-		}
+		// (R_BSP_BuildOffsets: by vertex, applied as they are read above, so shared edges stay closed)
 
 		// Base vertex offset in current bucket
 		uint32_t baseVertex = b->numVerts;
@@ -469,6 +550,7 @@ static remixapi_MeshHandle R_BSP_BuildMeshFromSurfaces( const model_t *mod, int 
 			if( buckets[t].indices ) Mem_Free( buckets[t].indices );
 		}
 		Mem_Free( buckets );
+		if( offsets ) Mem_Free( offsets );
 		return NULL;
 	}
 
@@ -537,6 +619,7 @@ static remixapi_MeshHandle R_BSP_BuildMeshFromSurfaces( const model_t *mod, int 
 		if( buckets[t].indices ) Mem_Free( buckets[t].indices );
 	}
 	Mem_Free( buckets );
+	if( offsets ) Mem_Free( offsets );
 	Mem_Free( surfaceTriangles );
 
 	return meshHandle;
