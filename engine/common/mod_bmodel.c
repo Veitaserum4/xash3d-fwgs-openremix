@@ -4737,3 +4737,22 @@ void Test_RunModBmodel( void )
 	TRUN( Test_Mod_FrameIndexCalculation() );
 }
 #endif
+
+/*
+==================
+Mod_SurfaceVertex
+
+the position of a face's i-th corner, along its edge loop
+==================
+*/
+void Mod_SurfaceVertex( const model_t *mod, const msurface_t *surf, int i, vec3_t out )
+{
+	const int lindex = mod->surfedges[surf->firstedge + i];
+	int vertex;
+
+	if( FBitSet( mod->flags, MODEL_QBSP2 ))
+		vertex = lindex > 0 ? (int)mod->edges32[lindex].v[0] : (int)mod->edges32[-lindex].v[1];
+	else vertex = lindex > 0 ? (int)mod->edges16[lindex].v[0] : (int)mod->edges16[-lindex].v[1];
+
+	VectorCopy( mod->vertexes[vertex].position, out );
+}

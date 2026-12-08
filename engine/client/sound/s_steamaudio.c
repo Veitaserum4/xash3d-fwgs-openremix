@@ -405,18 +405,6 @@ SCENE
 
 ==============================================================================
 */
-static void RT_EdgePosition( const model_t *mod, const msurface_t *surf, int i, vec3_t out )
-{
-	const int lindex = mod->surfedges[surf->firstedge + i];
-	int vertex;
-
-	if( FBitSet( mod->flags, MODEL_QBSP2 ))
-		vertex = lindex > 0 ? (int)mod->edges32[lindex].v[0] : (int)mod->edges32[-lindex].v[1];
-	else vertex = lindex > 0 ? (int)mod->edges16[lindex].v[0] : (int)mod->edges16[-lindex].v[1];
-
-	VectorCopy( mod->vertexes[vertex].position, out );
-}
-
 static qboolean RT_SurfaceIsSolid( const msurface_t *surf )
 {
 	// sky lets sound out; water is left out for now
@@ -464,7 +452,7 @@ static qboolean RT_BuildMesh( const model_t *mod, IPLScene scene, IPLStaticMesh 
 		for( int j = 0; j < surf->numedges; j++ )
 		{
 			vec3_t pos;
-			RT_EdgePosition( mod, surf, j, pos );
+			Mod_SurfaceVertex( mod, surf, j, pos );
 			vertices[v++] = RT_Point( pos );
 		}
 

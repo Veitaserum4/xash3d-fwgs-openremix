@@ -228,7 +228,9 @@ static qboolean CL_FireEvent( event_info_t *ei, int slot )
 			if( ev->func )
 			{
 				CL_DescribeEvent( ei, slot );
+				CL_Physics_BeginEvent();
 				ev->func( &ei->args );
+				CL_Physics_EndEvent();
 				return true;
 			}
 

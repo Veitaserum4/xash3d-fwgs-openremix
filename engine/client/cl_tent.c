@@ -187,6 +187,7 @@ static void CL_ClearTempEnts( void )
 	cl_tempents[GI->max_tents-1].next = NULL;
 	cl_free_tents = cl_tempents;
 	cl_active_tents = NULL;
+	CL_Physics_Clear();
 }
 
 /*
@@ -230,6 +231,7 @@ static void CL_PrepareTEnt( TEMPENTITY *pTemp, model_t *pmodel )
 	int	modelIndex = 0;
 	int	modelHandle = pTemp->entity.trivial_accept;
 
+	CL_Physics_TempEntFree( pTemp - cl_tempents );
 	memset( pTemp, 0, sizeof( *pTemp ));
 
 	// use these to set per-frame and termination conditions / actions
@@ -345,6 +347,22 @@ static void CL_TempEntPlaySound( TEMPENTITY *pTemp, float damp )
 
 /*
 ==============
+CL_TempEntHitSound
+
+a physics impact at this speed (units/s): the collide sound, as loud as a bounce that fast
+==============
+*/
+void CL_TempEntHitSound( TEMPENTITY *pTemp, float speed )
+{
+	const float zvel = pTemp->entity.baseline.origin[2];
+
+	pTemp->entity.baseline.origin[2] = speed;
+	CL_TempEntPlaySound( pTemp, 1.0f );
+	pTemp->entity.baseline.origin[2] = zvel;
+}
+
+/*
+==============
 CL_TEntAddEntity
 
 add entity to renderlist
@@ -390,7 +408,9 @@ void CL_TempEntUpdate( void )
 	double	ft = cl.time - cl.oldtime;
 	float	gravity = clgame.movevars.gravity;
 
+	CL_Physics_TempEntsBeforeUpdate();
 	clgame.dllFuncs.pfnTempEntUpdate( ft, cl.time, gravity, &cl_free_tents, &cl_active_tents, CL_TempEntAddEntity, CL_TempEntPlaySound );
+	CL_Physics_TempEntsAfterUpdate( cl_active_tents, cl_tempents );
 }
 
 /*
@@ -1026,6 +1046,8 @@ void GAME_EXPORT R_BreakModel( const vec3_t pos, const vec3_t size, const vec3_t
 		pTemp->entity.baseline.origin[2] = dir[2] + COM_RandomFloat( 0, random );
 
 		pTemp->die = cl.time + life + COM_RandomFloat( 0.0f, 1.0f ); // Add an extra 0-1 secs of life
+
+		CL_Physics_TempEntSpawn( pTemp, pTemp - cl_tempents, false );
 	}
 }
 
@@ -1076,6 +1098,10 @@ TEMPENTITY *R_TempModel( const vec3_t pos, const vec3_t dir, const vec3_t angles
 	else pTemp->entity.curstate.body = COM_RandomLong( 0, pTemp->frameMax );
 
 	pTemp->die = cl.time + life;
+
+	// shell casings tumble with Box3D; other temp models (corpses, bolts) are the game's
+	if( soundtype == TE_BOUNCE_SHELL || soundtype == TE_BOUNCE_SHOTSHELL )
+		CL_Physics_TempEntSpawn( pTemp, pTemp - cl_tempents, true );
 
 	return pTemp;
 }
@@ -1911,6 +1937,7 @@ void CL_ParseTempEntity( sizebuf_t *msg, connprotocol_t proto )
 		frameRate = MSG_ReadByte( pbuf );
 		flags = MSG_ReadByte( pbuf );
 		R_Explosion( pos, modelIndex, scale, frameRate, flags );
+		CL_Physics_Explosion( pos, scale * 10.0f );
 		break;
 	case TE_TAREXPLOSION:
 		pos[0] = MSG_ReadCoord( pbuf );
@@ -1968,6 +1995,7 @@ void CL_ParseTempEntity( sizebuf_t *msg, connprotocol_t proto )
 		color = MSG_ReadByte( pbuf );
 		count = MSG_ReadByte( pbuf );
 		R_ParticleExplosion2( pos, color, count );
+		CL_Physics_Explosion( pos, 30.0f );
 
 		dl = CL_AllocDlight( 0 );
 		VectorCopy( pos, dl->origin );

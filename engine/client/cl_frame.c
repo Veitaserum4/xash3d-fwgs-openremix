@@ -1319,7 +1319,8 @@ void CL_EmitEntities( void )
 	// link custom user temp entities
 	clgame.dllFuncs.pfnCreateEntities();
 
-	// evaluate temp entities
+	// step the physics, then the temp entities it moves
+	CL_Physics_Frame ();
 	CL_TempEntUpdate ();
 
 	// fire events (client and server)

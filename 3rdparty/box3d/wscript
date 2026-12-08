@@ -1,0 +1,48 @@
+#! /usr/bin/env python
+# encoding: utf-8
+
+# Box3D, Erin Catto's rigid body physics (MIT), for debris, gibs and ragdolls.
+# Built the way its own src/CMakeLists.txt does: C17, every source in src/.
+# It picks SSE2 or AVX2 at runtime; only wide8.c needs AVX2 enabled to compile,
+# and only on MSVC (GCC and Clang get it from target attributes in core.h).
+
+def options(opt):
+	pass
+
+def configure(conf):
+	if not conf.path.find_dir('box3d') or not conf.path.find_dir('box3d/src'):
+		conf.fatal('Can\'t find box3d submodule. Run `git submodule update --init --recursive`.')
+		return
+
+def build(bld):
+	cflags = []
+	avx2 = []
+	if bld.env.COMPILER_CC == 'msvc':
+		cflags += ['/std:c17']
+		if bld.env.DEST_CPU in ['x86_64', 'x86']:
+			avx2 = ['/arch:AVX2']
+	else:
+		cflags += ['-std=gnu17', '-fvisibility=hidden']
+
+	if bld.env.DEST_CPU not in ['x86_64', 'x86', 'arm64', 'aarch64']:
+		cflags += ['-DBOX3D_DISABLE_SIMD']
+
+	includes = ['box3d/include', 'box3d/src']
+
+	bld.objects(
+		source = ['box3d/src/wide8.c'],
+		target = 'box3d_wide8',
+		features = 'c',
+		includes = includes,
+		cflags = cflags + avx2,
+	)
+
+	bld.stlib(
+		source = bld.path.ant_glob('box3d/src/*.c', excl = ['box3d/src/wide8.c']),
+		target = 'box3d',
+		features = 'c',
+		includes = includes,
+		cflags = cflags,
+		use = 'box3d_wide8',
+		export_includes = 'box3d/include',
+	)

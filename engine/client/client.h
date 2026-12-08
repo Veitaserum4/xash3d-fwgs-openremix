@@ -1120,6 +1120,23 @@ void CL_FreeParticles( void );
 void CL_InitTempEnts( void );
 void CL_FreeTempEnts( void );
 void CL_TempEntUpdate( void );
+void CL_TempEntHitSound( TEMPENTITY *pTemp, float speed );
+
+//
+// cl_physics.c
+//
+void CL_Physics_Init( void );
+void CL_Physics_Shutdown( void );
+void CL_Physics_Clear( void );
+void CL_Physics_Frame( void );
+void CL_Physics_TempEntSpawn( TEMPENTITY *tent, int index, qboolean shell );
+void CL_Physics_TempEntFree( int index );
+void CL_Physics_TempEntsBeforeUpdate( void );
+void CL_Physics_TempEntsAfterUpdate( TEMPENTITY *active, TEMPENTITY *pool );
+void CL_Physics_Explosion( const vec3_t origin, float scale );
+void CL_Physics_BeginEvent( void );
+void CL_Physics_EndEvent( void );
+void CL_Physics_EventTrace( const vec3_t start, const vec3_t end );
 void CL_InitViewBeams( void );
 void CL_ClearViewBeams( void );
 void CL_FreeViewBeams( void );

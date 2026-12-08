@@ -2559,6 +2559,7 @@ static void GAME_EXPORT CL_PlayerTrace( float *start, float *end, int traceFlags
 {
 	if( !tr ) return;
 	*tr = PM_PlayerTraceExt( clgame.pmove, start, end, traceFlags, clgame.pmove->numphysent, clgame.pmove->physents, ignore_pe, NULL );
+	CL_Physics_EventTrace( start, tr->endpos );
 }
 
 /*
@@ -2571,6 +2572,7 @@ static void GAME_EXPORT CL_PlayerTraceExt( float *start, float *end, int traceFl
 {
 	if( !tr ) return;
 	*tr = PM_PlayerTraceExt( clgame.pmove, start, end, traceFlags, clgame.pmove->numphysent, clgame.pmove->physents, -1, pfnIgnore );
+	CL_Physics_EventTrace( start, tr->endpos );
 }
 
 /*

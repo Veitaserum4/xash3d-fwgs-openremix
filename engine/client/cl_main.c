@@ -4110,6 +4110,7 @@ void CL_Init( void )
 		return; // nothing running on the client
 
 	CL_InitLocal();
+	CL_Physics_Init();
 
 	VID_Init();	// init video
 
@@ -4158,6 +4159,7 @@ void CL_Shutdown( void )
 	Mobile_Shutdown ();
 	SCR_Shutdown ();
 	CL_UnloadProgs ();
+	CL_Physics_Shutdown();
 	SteamBroker_Shutdown();
 	cls.initialized = false;
 
