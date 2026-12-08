@@ -1622,6 +1622,34 @@ void R_DrawStudioModel( cl_entity_t *e )
 
 /*
 ====================
+R_RunViewmodelEvents
+
+The viewmodel's animation events, before the scene is drawn, as ref_gl does: what they
+spawn for one frame (a muzzle flash lives until the next) is then drawn in this one
+====================
+*/
+void R_RunViewmodelEvents( void )
+{
+	cl_entity_t *view = tr.viewent;
+	if( !view || !view->model || view->model->type != mod_studio )
+		return;
+
+	if( ENGINE_GET_PARM( PARM_THIRDPERSON ) )
+		return;
+
+	if( ENGINE_GET_PARM( PARM_LOCAL_HEALTH ) <= 0 || !CL_IsViewEntityLocalPlayer() )
+		return;
+
+	R_StudioSetupTimings();
+	RI.currententity = view;
+	RI.currentmodel  = view->model;
+
+	if( pStudioDraw && pStudioDraw->StudioDrawModel )
+		pStudioDraw->StudioDrawModel( STUDIO_EVENTS );
+}
+
+/*
+====================
 R_DrawViewModel
 ====================
 */
@@ -1643,10 +1671,11 @@ void R_DrawViewModel( void )
 
 	tr.fFlipViewModel = R_AllowFlipViewModel( view );
 
+	// render only: R_RunViewmodelEvents ran its events before the scene
 	if( pStudioDraw && pStudioDraw->StudioDrawModel )
-		pStudioDraw->StudioDrawModel( STUDIO_RENDER | STUDIO_EVENTS );
+		pStudioDraw->StudioDrawModel( STUDIO_RENDER );
 	else
-		R_StudioDrawModel( STUDIO_RENDER | STUDIO_EVENTS );
+		R_StudioDrawModel( STUDIO_RENDER );
 
 	tr.fFlipViewModel = false;
 }

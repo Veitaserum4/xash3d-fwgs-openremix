@@ -542,6 +542,9 @@ void GL_RenderFrame( const struct ref_viewpass_s *rvp )
 	VectorCopy( rvp->vieworigin, RI.vieworg );
 	VectorCopy( rvp->viewangles, RI.viewangles );
 
+	if( !FBitSet( RI.rvp.flags, RF_ONLY_CLIENTDRAW ))
+		R_RunViewmodelEvents();
+
 	R_RenderScene();
 }
 
