@@ -138,6 +138,7 @@ typedef struct
 	qboolean    want_sim; // should be simulated
 	qboolean    in_sim;   // added to the simulator and committed
 	qboolean    have_direct;
+	qboolean    buried; // no free point near the sound: heard unoccluded
 	int         added_run; // reflection runs finished when it was added: it has none of its own before
 	qboolean    ringing;   // its reverb still has a tail to play out after the sound stopped
 	int         tail_blocks; // blocks of tail played, bounded by the longest impulse response
@@ -769,6 +770,68 @@ static void RT_FreeChannels( void )
 	}
 }
 
+// Where Steam Audio hears a channel from. GoldSrc plays a brush entity's sound at the centre of
+// its brush, inside the faces it adds to the scene, and mappers bury speakers in walls; every
+// ray from there is blocked and the sound goes quiet. The point moves out of solid towards the
+// listener; one still buried returns false, to be heard unoccluded.
+#define RT_UNSTICK_STEP     4.0f
+#define RT_UNSTICK_DISTANCE 64.0f
+#define RT_SOURCE_LIFT      12.0f // the occlusion sphere's radius, in units
+
+static qboolean RT_SourcePosition( const channel_t *ch, vec3_t out )
+{
+	vec3_t dir;
+	float dist;
+
+	VectorCopy( ch->origin, out );
+	VectorSubtract( snd.origin, out, dir );
+	dist = VectorNormalizeLength( dir );
+	if( dist < 1.0f )
+		return true;
+
+	// a brush entity: from where the line to the listener leaves its bounds
+	const cl_entity_t *ent = ch->entnum > 0 ? CL_GetEntityByIndex( ch->entnum ) : NULL;
+
+	if( ent && ent->model && ent->model->type == mod_brush && ent->curstate.messagenum == cl.parsecount )
+	{
+		float exit = dist;
+
+		for( int k = 0; k < 3; k++ )
+		{
+			const float low = ent->origin[k] + ent->model->mins[k], high = ent->origin[k] + ent->model->maxs[k];
+
+			if( dir[k] > 0.0f )
+				exit = Q_min( exit, ( high - out[k] ) / dir[k] );
+			else if( dir[k] < 0.0f )
+				exit = Q_min( exit, ( low - out[k] ) / dir[k] );
+		}
+
+		exit = Q_min( Q_max( exit, 0.0f ) + 2.0f, dist );
+		VectorMA( out, exit, dir, out );
+		dist -= exit;
+	}
+
+	// out of the world's solid
+	for( float moved = 0.0f; PM_CL_PointContents( out, NULL ) == CONTENTS_SOLID; moved += RT_UNSTICK_STEP )
+	{
+		if( moved >= RT_UNSTICK_DISTANCE || moved + RT_UNSTICK_STEP >= dist )
+		{
+			VectorCopy( ch->origin, out );
+			return false;
+		}
+		VectorMA( out, RT_UNSTICK_STEP, dir, out );
+	}
+
+	// standing on a floor (monsters, items): half the occlusion sphere would be under it
+	vec3_t below = { out[0], out[1], out[2] - RT_SOURCE_LIFT };
+	vec3_t above = { out[0], out[1], out[2] + RT_SOURCE_LIFT };
+
+	if( PM_CL_PointContents( below, NULL ) == CONTENTS_SOLID && PM_CL_PointContents( above, NULL ) != CONTENTS_SOLID )
+		VectorCopy( above, out );
+
+	return true;
+}
+
 static void RT_UpdateSources( void )
 {
 	int num_wanted = 0;
@@ -792,7 +855,18 @@ static void RT_UpdateSources( void )
 			continue;
 
 		rc->mode = mode;
-		rc->position = mode == S_RT_SELF ? rt.listener.origin : RT_Point( ch->origin );
+		if( mode == S_RT_SELF )
+		{
+			rc->position = rt.listener.origin;
+			rc->buried = false;
+		}
+		else
+		{
+			vec3_t position;
+
+			rc->buried = !RT_SourcePosition( ch, position );
+			rc->position = RT_Point( position );
+		}
 	}
 }
 
@@ -1197,7 +1271,9 @@ void S_RT_ProcessChannel( const channel_t *ch, s_rt_mode_t mode, const portable_
 		if( rc->have_direct && s_rt_occlusion.value )
 		{
 			direct = rc->direct_params;
-			direct.flags = IPL_DIRECTEFFECTFLAGS_APPLYOCCLUSION|IPL_DIRECTEFFECTFLAGS_APPLYTRANSMISSION|IPL_DIRECTEFFECTFLAGS_APPLYAIRABSORPTION;
+			direct.flags = IPL_DIRECTEFFECTFLAGS_APPLYAIRABSORPTION;
+			if( !rc->buried )
+				direct.flags |= IPL_DIRECTEFFECTFLAGS_APPLYOCCLUSION|IPL_DIRECTEFFECTFLAGS_APPLYTRANSMISSION;
 			direct.transmissionType = IPL_TRANSMISSIONTYPE_FREQDEPENDENT;
 		}
 
