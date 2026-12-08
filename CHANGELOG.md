@@ -31,6 +31,8 @@ Releases of Xash3D FWGS + OpenRemix. Download them from the [releases page](http
 ### Updating from the previous release
 Extract this release over your install. If Windows asks about files with the same name, replace them.
 
+This replaces `openremix/profiles/Default.conf`, whose only change is turning off "Sky glows" for the raster fog (Alt+X > Volumetrics) while a bug there is being fixed. If you've customised your profile, keep your copy instead and turn that option off yourself.
+
 ## V1.2
 
 ### New
