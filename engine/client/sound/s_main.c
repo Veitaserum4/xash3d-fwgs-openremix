@@ -186,6 +186,7 @@ S_FreeChannel
 void S_FreeChannel( channel_t *ch )
 {
 	S_NotifyChannelUpdate( ch - snd.channels, NULL, -1 );
+	S_RT_FreeChannel( ch );
 
 	// free the currently loaded word's audio cache before nuking the channel
 	if( ch->words )
@@ -594,6 +595,16 @@ static void SND_Spatialize( channel_t *ch )
 	{
 		// don't pan sounds with no attenuation
 		if( ch->dist_mult <= 0.0f ) dot = 0.0f;
+	}
+
+	if( S_RT_ChannelMode( ch ) == S_RT_SPATIAL )
+	{
+		// Steam Audio places it (HRTF) and filters it; it keeps the GoldSrc distance gain
+		float gain = round( ch->master_vol * ( 1.0f - dist * ch->dist_mult ));
+
+		ch->leftvol = ch->rightvol = (int)bound( 0.0f, gain, 255.0f );
+		VOX_SetChanVol( ch );
+		return;
 	}
 
 	// fill out channel volumes for single location
@@ -1639,6 +1650,9 @@ void SND_UpdateSound( void )
 
 	S_SpatializeRawChannels();
 
+	// occlusion, the reflection thread's inputs, brush entities that moved
+	S_RT_Update();
+
 	// debugging output
 	if( s_show.value != 0.0f )
 	{
@@ -2029,6 +2043,7 @@ qboolean S_Init( void )
 	memset( snd.ambient_sfx, 0, sizeof( snd.ambient_sfx ));
 
 	SX_Init ();
+	S_RT_Init ();
 	S_StopAllSounds ( true );
 	S_InitSounds ();
 	VOX_Init ();
@@ -2068,6 +2083,7 @@ void S_Shutdown( void )
 	S_FreeSounds ();
 	VOX_Shutdown ();
 	SX_Free ();
+	S_RT_Shutdown ();
 
 	SNDDMA_Shutdown ();
 	Mem_FreePool( &sndpool );

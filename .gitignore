@@ -382,3 +382,4 @@ __pycache__/
 
 # local Linux game folder (waf install --destdir=_game)
 /_game/
+/3rdparty/steamaudio/lib/

@@ -164,4 +164,9 @@ float VOX_ModifyPitch( channel_t *ch, float pitch );
 void VOX_LoadWord( channel_t *pchan );
 void VOX_FreeWord( channel_t *pchan );
 
+//
+// s_steamaudio.c
+//
+#include "sound/s_steamaudio.h"
+
 #endif//SOUND_H

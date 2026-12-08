@@ -1,6 +1,6 @@
 # Xash3D FWGS + OpenRemix
 
-This fork adds `ref_openremix`, a path-traced renderer for Half-Life built on [OpenRemix](https://github.com/Veitaserum4/OpenRemix-J). The engine is unchanged from upstream Xash3D FWGS; the fork adds the renderer (`ref/openremix`) and a **Ray tracing** options page in the game menu.
+This fork adds `ref_openremix`, a path-traced renderer for Half-Life built on [OpenRemix](https://github.com/Veitaserum4/OpenRemix-J). The engine is unchanged from upstream Xash3D FWGS; the fork adds the renderer (`ref/openremix`), a **Ray tracing** options page in the game menu, and ray-traced audio through [Steam Audio](https://github.com/ValveSoftware/steam-audio).
 
 > This project uses AI-generated code.
 
@@ -12,6 +12,7 @@ This fork adds `ref_openremix`, a path-traced renderer for Half-Life built on [O
 - Mirrors and chrome with perfect reflections (primary surface replacement).
 - Optional [XashRT](https://github.com/sultim-t/xash-rt) content: material settings, HD textures, normal and roughness/metal maps, and extra map geometry and lights such as mirrors.
 - The original HUD and menus, plus upscaling (DLSS, FSR 3.1), DLSS frame generation and volumetric fog.
+- Ray-traced audio (Steam Audio): 3D audio for headphones (HRTF), walls that muffle what's behind them by what they're made of, doors that block sound while closed, and reverb traced through the map instead of its room presets.
 
 ## Requirements
 
@@ -49,6 +50,16 @@ Build OpenRemix natively (see its README: `meson setup` / `meson compile`, with 
 ```
 
 On Linux, OpenRemix opens its own window and the engine takes it over, so both must use the same `libSDL3.so.0`. Point the renderer at `libremix.so` with `r_remix_path` or `REMIX_PATH`, or put it on `LD_LIBRARY_PATH`. Put 64-bit hlsdk-portable libraries in `valve/cl_dlls` and `valve/dlls`, then run `./xash3d -ref openremix -game valve`.
+
+### Optional: ray-traced audio
+
+Ray-traced audio needs Steam Audio's runtime library. Fetch it before `waf install`, which then copies it next to the engine:
+
+```
+python3 scripts/fetch-steamaudio.py
+```
+
+This downloads the Steam Audio 4.8.1 SDK, checks its SHA-256 and puts `libphonon.so` (Linux) and `phonon.dll` (Windows) in `3rdparty/steamaudio/lib`. Without the library, the engine mixes sound as GoldSrc did.
 
 ## Setting up the game folder
 
@@ -117,6 +128,24 @@ Most settings are in the game menu under **Options → Video → Ray tracing**: 
 | `rt_menu_warmup` | 1 | Prepare the path tracer in the main menu instead of at the first map load |
 
 Material settings (glass, glow, XashRT) take effect on the next map load.
+
+### Ray-traced audio
+
+**Options → Audio** has the main switches. Console variables:
+
+| Cvar | Default | Effect |
+|---|---|---|
+| `s_rt` | 1 | Ray-traced audio through Steam Audio; 0 = the GoldSrc mixer |
+| `s_rt_hrtf` | 1 | 3D audio for headphones (HRTF); 0 pans for speakers |
+| `s_rt_occlusion` | 1 | Walls muffle the sounds behind them; thin or open materials (`sound/materials.txt`: wood, vents, grates, glass) let more through |
+| `s_rt_reflections` | 1 | Reverb traced through the map replaces the map's room presets (`env_sound`); underwater still uses Half-Life's effect |
+| `s_rt_quality` | 1 | Reverb quality: 0 low, 1 medium, 2 high (rays, bounces, echo length) |
+| `s_rt_reverb_gain` | 1 | Level of the traced reverb |
+| `s_rt_reverb_lowcut` | 25 | High-pass on the reverb in Hz, so gunfire doesn't boom; 0 is off |
+| `s_rt_debug` | 0 | Show the scene, the sources Steam Audio simulates and how occluded each one is |
+| `s_rt_materials` | | Console command: the acoustic material of each texture in the map |
+
+Your own sounds (weapons, footsteps) stay centred as in Half-Life, but the room still echoes them. Start with `-nosteamaudio` to leave Steam Audio unloaded.
 
 Until you save a profile in the overlay, OpenRemix starts with Xash3D's look: DLSS Balanced, 8 bounces, exposure 0.53, bloom 0.11 (spread 0.43), ORCA on, and contrast before tonemapping at 1.41. A saved profile (`openremix/profiles/`) replaces these.
 

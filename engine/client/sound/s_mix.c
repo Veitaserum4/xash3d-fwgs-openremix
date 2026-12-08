@@ -19,6 +19,10 @@ GNU General Public License for more details.
 
 static portable_samplepair_t roombuffer[(PAINTBUFFER_SIZE+1)], paintbuffer[(PAINTBUFFER_SIZE+1)];
 
+// Steam Audio works in fixed blocks: channels are rendered a block ahead and handed out from it
+static portable_samplepair_t rt_block[S_RT_FRAME_SIZE], rt_chanbuf[S_RT_FRAME_SIZE];
+static int rt_block_pos = S_RT_FRAME_SIZE;
+
 #define S_MakeMixMono( x ) \
 	static void S_MixMono ## x( portable_samplepair_t *pbuf, const int *volume, const void *buf, int num_samples ) \
 	{ \
@@ -308,12 +312,11 @@ static int VOX_MixChannelToBuffer( portable_samplepair_t *pbuf, channel_t *chan,
 	return offset;
 }
 
-static int S_MixNormalChannelsToRoombuffer( portable_samplepair_t *dst, int end )
+static int S_MixNormalChannels( portable_samplepair_t *dst, int num_samples, qboolean rt )
 {
 	const qboolean sp = Host_IsSinglePlayerGame();
 	const qboolean ingame = CL_IsInGame();
 	const int out_rate = snd.format.speed;
-	const int num_samples = end - snd.paintedtime;
 
 	// FWGS feature: make everybody sound like chipmunks when we're going fast
 	const float pitch_mult = ( sys_timescale.value + 1 ) / 2;
@@ -395,20 +398,76 @@ static int S_MixNormalChannelsToRoombuffer( portable_samplepair_t *dst, int end 
 
 		num_mixed_channels++;
 
+		// a channel Steam Audio hears is mixed alone, then handed to it
+		const s_rt_mode_t mode = rt ? S_RT_ChannelMode( ch ) : S_RT_NONE;
+		portable_samplepair_t *target = mode != S_RT_NONE ? rt_chanbuf : dst;
+		qboolean finished;
+
+		if( mode != S_RT_NONE )
+			memset( rt_chanbuf, 0, sizeof( *rt_chanbuf ) * num_samples );
+
 		if( ch->words )
 		{
-			VOX_MixChannelToBuffer( dst, ch, num_samples, out_rate, pitch );
-
-			if( FBitSet( ch->flags, FL_CHAN_SENTENCE_FINISHED ))
-				S_FreeChannel( ch );
+			VOX_MixChannelToBuffer( target, ch, num_samples, out_rate, pitch );
+			finished = FBitSet( ch->flags, FL_CHAN_SENTENCE_FINISHED );
 		}
 		else
 		{
-			S_MixChannelToBuffer( dst, ch, num_samples, out_rate, pitch, 0, 0 );
-
-			if( FBitSet( ch->flags, FL_CHAN_FINISHED ))
-				S_FreeChannel( ch );
+			S_MixChannelToBuffer( target, ch, num_samples, out_rate, pitch, 0, 0 );
+			finished = FBitSet( ch->flags, FL_CHAN_FINISHED );
 		}
+
+		if( mode == S_RT_SELF )
+		{
+			// the listener's own sounds stay dry and centred; the room only answers them
+			for( int j = 0; j < num_samples; j++ )
+			{
+				dst[j].left += rt_chanbuf[j].left;
+				dst[j].right += rt_chanbuf[j].right;
+			}
+		}
+
+		if( mode != S_RT_NONE )
+			S_RT_ProcessChannel( ch, mode, rt_chanbuf, num_samples );
+
+		if( finished )
+			S_FreeChannel( ch );
+	}
+
+	return num_mixed_channels;
+}
+
+static int S_MixNormalChannelsToRoombuffer( portable_samplepair_t *dst, int num_samples )
+{
+	if( !S_RT_Active( ))
+	{
+		rt_block_pos = S_RT_FRAME_SIZE; // nothing left over for when it comes back
+		return S_MixNormalChannels( dst, num_samples, false );
+	}
+
+	int num_mixed_channels = 0;
+
+	for( int out = 0; out < num_samples; )
+	{
+		if( rt_block_pos >= S_RT_FRAME_SIZE )
+		{
+			memset( rt_block, 0, sizeof( rt_block ));
+			S_RT_BeginBlock();
+			num_mixed_channels += S_MixNormalChannels( rt_block, S_RT_FRAME_SIZE, true );
+			S_RT_EndBlock( rt_block, S_RT_FRAME_SIZE );
+			rt_block_pos = 0;
+		}
+
+		const int count = Q_min( num_samples - out, S_RT_FRAME_SIZE - rt_block_pos );
+
+		for( int i = 0; i < count; i++ )
+		{
+			dst[out + i].left += rt_block[rt_block_pos + i].left;
+			dst[out + i].right += rt_block[rt_block_pos + i].right;
+		}
+
+		out += count;
+		rt_block_pos += count;
 	}
 
 	return num_mixed_channels;
@@ -557,12 +616,13 @@ void S_PaintChannels( int endtime )
 
 		S_ClearBuffers( num_samples );
 
-		int room_channels = S_MixNormalChannelsToRoombuffer( roombuffer, end );
+		int room_channels = S_MixNormalChannelsToRoombuffer( roombuffer, num_samples );
 
 		room_channels += S_MixRawChannels( end );
 
 		// now process DSP and mix result into paintbuffer
-		if( cls.key_dest != key_menu )
+		// ray-traced reflections replace the map's room presets, but for underwater
+		if( cls.key_dest != key_menu && ( !S_RT_ReplacesRoomFX() || cl.local.waterlevel > 2 ))
 			SX_RoomFX( roombuffer, num_samples );
 
 		if( room_channels > 0 || cls.key_dest != key_menu )

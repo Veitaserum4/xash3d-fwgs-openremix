@@ -184,6 +184,15 @@ def configure(conf):
 	for refdll in conf.refdlls:
 		refdll.register_define(conf)
 
+def install_steamaudio(bld, path):
+	node = bld.path.find_node('../3rdparty/steamaudio/lib/' + path)
+	if not node:
+		return False
+	# next to the engine library, which loads it
+	dest = bld.env.BINDIR if bld.env.DEST_OS == 'win32' else bld.env.LIBDIR
+	bld.install_files(dest, node)
+	return True
+
 def build(bld):
 	# public includes for renderers and utils use
 	bld(name = 'engine_includes', export_includes = '. common common/imagelib', use = 'filesystem_includes')
@@ -310,6 +319,16 @@ def build(bld):
 		if not bld.env.DEDICATED:
 			source += bld.path.ant_glob('client/**/*.c')
 			libs += ['bzip2', 'mpg123', 'MultiEmulator', 'opus', 'opusfile', 'vorbis', 'vorbisfile']
+
+			# Steam Audio: headers are vendored, the library is loaded at runtime when it's there
+			# (scripts/fetch-steamaudio.py puts it in 3rdparty/steamaudio/lib)
+			includes += ['../3rdparty/steamaudio/include']
+			steamaudio = {
+				('linux', 'x86_64'): 'linux-x64/libphonon.so',
+				('win32', 'x86_64'): 'windows-x64/phonon.dll',
+			}.get((bld.env.DEST_OS, bld.env.DEST_CPU))
+			if steamaudio:
+				install_steamaudio(bld, steamaudio)
 
 			if bld.env.SAILFISH:
 				source += bld.path.ant_glob('platform/sailfish/*.c')
