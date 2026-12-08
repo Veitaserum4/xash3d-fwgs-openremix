@@ -48,10 +48,12 @@ void Test_RunChallenge( void );
 void Test_RunGamma( void );
 void Test_RunDelta( void );
 void Test_RunBuffer( void );
+void Test_RunNetchan( void );
 void Test_RunMunge( void );
 void Test_RunModBmodel( void );
 void Test_RunTitles( void );
 void Test_RunConfig( void );
+void Test_RunSystem( void );
 #if XASH_NO_TOUCH
 #define Test_RunTouch() ((void)0)
 #else
@@ -69,9 +71,11 @@ void Test_RunWindowInsets( void );
 	Test_RunQueryRateLimit(); \
 	Test_RunChallenge(); \
 	Test_RunBuffer(); \
+	Test_RunNetchan(); \
 	Test_RunDelta(); \
 	Test_RunMunge(); \
-	Test_RunModBmodel();
+	Test_RunModBmodel(); \
+	Test_RunSystem();
 
 #define TEST_LIST_0_CLIENT \
 	Test_RunCon(); \

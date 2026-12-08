@@ -103,8 +103,6 @@ static void Mod_BrushUnloadTextures( model_t *mod )
 
 static void Mod_UnloadTextures( model_t *mod )
 {
-	Assert( mod != NULL );
-
 	switch( mod->type )
 	{
 	case mod_studio:
@@ -183,7 +181,8 @@ static intptr_t GL_RefGetParm( int parm, int arg )
 	case PARM_TEX_DEPTH:
 		return R_GetTexture( arg )->depth;
 	case PARM_TEX_SKYBOX:
-		Assert( arg >= 0 && arg < 6 );
+		if( arg < 0 || arg >= SKYBOX_MAX_SIDES )
+			return 0;
 		return tr.skyboxTextures[arg];
 	case PARM_TEX_SKYTEXNUM:
 		return tr.skytexturenum;
@@ -341,17 +340,11 @@ static void GAME_EXPORT R_SetupSky( int *skyboxTextures )
 
 static qboolean R_SetDisplayTransform( ref_screen_rotation_t rotate, int offset_x, int offset_y, float unused1_default_at_1, float unused2_default_at_1 )
 {
-	qboolean ret = true;
-
 	tr.rotation = rotate;
+	tr.offset_x = offset_x;
+	tr.offset_y = offset_y;
 
-	if( offset_x || offset_y )
-	{
-		gEngfuncs.Con_Printf("offset transform not supported\n");
-		ret = false;
-	}
-
-	return ret;
+	return true;
 }
 
 static void GAME_EXPORT VGUI_SetupDrawing( qboolean rect )
@@ -384,7 +377,7 @@ static void* GAME_EXPORT R_GetProcAddress( const char *name )
 #if XASH_GL4ES
 	return gl4es_GetProcAddress( name );
 #else // TODO: other wrappers
-	return gEngfuncs.GL_GetProcAddress( name );
+	return GL_GetProcAddress( name );
 #endif
 }
 
