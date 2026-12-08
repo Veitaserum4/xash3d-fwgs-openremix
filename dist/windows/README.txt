@@ -1,12 +1,16 @@
 **Xash3D FWGS rendering in OpenRemix (Windows, 64-bit)**
 
-Only Half Life 1 has been tested, I intend to test and add support for Blue Shift and Opposing force in the future
+Plays Half-Life, and also Blue Shift, Opposing Force and Counter-Strike 1.6.
+Half-Life is the most tested.
 
 **Requirements**
 ------------
-- Half-Life (Steam).
+- Half-Life (Steam), and Blue Shift, Opposing Force or Counter-Strike if you
+  want to play those.
 - Windows 10/11, 64-bit.
 - A GPU with hardware ray tracing and a current driver (Vulkan 1.3).
+- Microsoft Visual C++ Redistributable 2015-2022 (x64), which most PCs already have:
+  https://aka.ms/vs/17/release/vc_redist.x64.exe
 
 
 **Install**
@@ -36,6 +40,26 @@ Steam updates leave these files alone. To uninstall, delete the files this
 archive added.
 
 
+**Blue Shift, Opposing Force and Counter-Strike**
+-------------------------------------------
+Install Half-Life first (above). Then, for each game you own:
+
+1. In the same Half-Life folder from step 2, find the game's folder:
+   - Blue Shift: "bshift"
+   - Opposing Force: "gearbox"
+   - Counter-Strike: "cstrike"
+
+2. Copy that folder into the Xash3D-OpenRemix folder, next to xash3d.exe.
+   As with "valve", if Windows asks about files with the same name, choose to
+   skip them (keep this archive's 64-bit game code).
+
+3. Run XashOpenremix-BlueShift.bat, XashOpenremix-OpposingForce.bat or
+   XashOpenremix-CounterStrike.bat.
+
+Counter-Strike runs on CS16Client, an open-source rebuild of its game code
+(with ReGameDLL_CS for the server and YaPB bots), included here.
+
+
 **Included mod**
 ------------
 rtx-remix\mods\XashMod\mod.usda is an OpenRemix mod for Half-Life (material
@@ -52,6 +76,8 @@ it; other OpenRemix mods go beside it in rtx-remix\mods.
 - Ray tracing options: Options > Ray Tracing.
 - Console variables start with rt_ (rt_beam_light, rt_light_shafts, ...).
 - Alt+X opens all of OpenRemix's settings.
+- Ray-traced audio (best on headphones): Options > Audio. Console variables
+  start with s_rt_ (s_rt 0 switches back to the original sound).
 
 **Source and licenses**
 -------------------
@@ -62,6 +88,12 @@ it; other OpenRemix mods go beside it in rtx-remix\mods.
 - OpenRemix runtime (Apache-2.0): https://github.com/OpenRenderCollective/OpenRemix
 - hlsdk-portable game code (Half Life 1 SDK License, Valve; free
   distribution only): https://github.com/FWGS/hlsdk-portable
+  (Blue Shift: branch bshift; Opposing Force: branch opfor).
+- CS16Client (GPL-2.0-or-later, with an exception for linking with the
+  Half-Life engine): https://github.com/Velaron/cs16-client
+  It includes ReGameDLL_CS (GPL-3.0): https://github.com/rehlds/ReGameDLL_CS
+  and YaPB (MIT): https://github.com/yapb/yapb
+- Steam Audio (Apache-2.0, Valve): https://github.com/ValveSoftware/steam-audio
 - Third-party components (SDL3, OpenUSD, oneTBB, NVIDIA DLSS, AMD
   FidelityFX, Intel XeSS, ...) are under their own licenses: see licenses\.
 

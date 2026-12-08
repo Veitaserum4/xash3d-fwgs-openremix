@@ -1,0 +1,222 @@
+# Release builds for Windows x64 and Linux x64.
+#
+# A pushed tag (V1.3, ...) builds both packages and drafts a GitHub release with
+# them, its notes from that tag's section of CHANGELOG.md: review the draft and
+# publish it. Run the workflow by hand to build the packages as artifacts only.
+#
+# Each package holds the engine with ref_openremix and Steam Audio, the
+# OpenRemix runtime, and the 64-bit game code for Half-Life, Blue Shift,
+# Opposing Force and Counter-Strike, at the commits pinned below.
+name: Release
+
+on:
+  push:
+    tags: ['V*']
+  workflow_dispatch:
+
+env:
+  OPENREMIX_REPO: Veitaserum4/OpenRemix-J
+  OPENREMIX_REF: c6a00f2aae78c65b56571b4aa9e6bf13f17900a7 # fix/host-text-input, on upstream main
+  HLSDK_REPO: FWGS/hlsdk-portable
+  HLSDK_MASTER_REF: b562490665c48d273f352d62228577cd003c4d92
+  HLSDK_BSHIFT_REF: d071f318e6271168efc330c8186f4e8bd5222418
+  HLSDK_OPFOR_REF: 7d618678a9c9e5c398c3c4039a4702576a86a6e6
+  CS16CLIENT_REPO: Velaron/cs16-client
+  CS16CLIENT_REF: 78601ea8d93a2a5feac06d7c39620456d212b393
+  SDL3_VERSION: 3.4.14 # the SDL3 OpenRemix pins: the engine and runtime share one SDL3
+
+jobs:
+  # The OpenRemix runtime for Windows, cross-built on Linux as OpenRemix's own CI
+  # does: clang-cl with the MSVC CRT/SDK from xwin, with OpenUSD, DLSS, FSR, XeSS.
+  openremix-windows:
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    steps:
+      - name: Install build tools
+        run: |
+          pacman -Syu --noconfirm --needed git clang lld llvm meson ninja cmake pkgconf patch \
+            glslang spirv-tools python
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.OPENREMIX_REPO }}
+          ref: ${{ env.OPENREMIX_REF }}
+          submodules: true
+
+      # The CRT/SDK, SDL3, oneTBB and OpenUSD builds take most of an hour and
+      # change only with the script's pins.
+      - name: Restore dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            _work/deps/xwin/root
+            _work/deps/xwin/prefix
+            _work/deps/xwin/tbb
+            _work/deps/xwin/usd
+            _work/deps/xwin/json
+          key: openremix-windows-deps-${{ hashFiles('scripts/linux/build-windows-remix.py', 'scripts/linux/openusd-25.11-clang-cl.patch', 'scripts/common/dependencies.lock.json') }}
+
+      # --accept-msvc-license: xwin downloads Microsoft's CRT and Windows SDK,
+      # whose license this accepts on the repository's behalf.
+      - name: Build
+        run: python3 scripts/linux/build-windows-remix.py --accept-msvc-license --jobs 2
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openremix-windows
+          path: _work/dist/windows/openremix
+
+  # The engine and game code for Windows, with MSVC.
+  windows:
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          path: xash
+
+      - name: Check out OpenRemix's headers
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.OPENREMIX_REPO }}
+          ref: ${{ env.OPENREMIX_REF }}
+          path: OpenRemix
+          sparse-checkout: public/include
+
+      - uses: actions/checkout@v4
+        with: { repository: '${{ env.HLSDK_REPO }}', ref: '${{ env.HLSDK_MASTER_REF }}', path: games-src/hlsdk-master }
+      - uses: actions/checkout@v4
+        with: { repository: '${{ env.HLSDK_REPO }}', ref: '${{ env.HLSDK_BSHIFT_REF }}', path: games-src/hlsdk-bshift }
+      - uses: actions/checkout@v4
+        with: { repository: '${{ env.HLSDK_REPO }}', ref: '${{ env.HLSDK_OPFOR_REF }}', path: games-src/hlsdk-opfor }
+      - uses: actions/checkout@v4
+        with: { repository: '${{ env.CS16CLIENT_REPO }}', ref: '${{ env.CS16CLIENT_REF }}', path: games-src/cs16-client, submodules: recursive }
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Get SDL3, Steam Audio and Ninja
+        run: |
+          python -m pip install --quiet ninja
+          curl -fsSL -o sdl3.zip "https://github.com/libsdl-org/SDL/releases/download/release-$SDL3_VERSION/SDL3-devel-$SDL3_VERSION-VC.zip"
+          7z x -y sdl3.zip > /dev/null
+          python xash/scripts/fetch-steamaudio.py --platform windows-x64
+
+      - name: Build the engine
+        working-directory: xash
+        run: |
+          ./waf.bat configure -8 -T release --use-sdl3 -s "../SDL3-$SDL3_VERSION" --enable-ref-openremix --openremix-include=../OpenRemix/public/include
+          ./waf.bat build
+          ./waf.bat install --destdir=../stage/engine
+
+      - name: Build the game code
+        run: bash xash/scripts/release/build-games.sh games-src stage/games
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-build
+          path: stage
+
+  windows-package:
+    needs: [openremix-windows, windows]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: openremix-windows, path: build/remix }
+      - uses: actions/download-artifact@v4
+        with: { name: windows-build, path: build/windows }
+      - name: Package
+        run: |
+          args=(--platform windows --engine build/windows/engine --games build/windows/games --remix build/remix --output out)
+          if [ -d build/windows/game-symbols ]; then args+=(--symbols build/windows/game-symbols); fi
+          python3 scripts/release/package.py "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Xash3D-OpenRemix-win64
+          path: out/*
+          compression-level: 0
+
+  # Linux, on Arch Linux like OpenRemix's development: the package runs on
+  # rolling distributions. SDL3 is bundled; the bundled codecs and stb_truetype
+  # keep the engine from needing anything else but Vulkan.
+  linux:
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    steps:
+      - name: Install build tools
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git clang lld llvm meson ninja cmake pkgconf patch \
+            python sdl3 vulkan-headers vulkan-icd-loader glslang spirv-tools
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          path: xash
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.OPENREMIX_REPO }}
+          ref: ${{ env.OPENREMIX_REF }}
+          path: OpenRemix
+          submodules: true
+      - uses: actions/checkout@v4
+        with: { repository: '${{ env.HLSDK_REPO }}', ref: '${{ env.HLSDK_MASTER_REF }}', path: games-src/hlsdk-master }
+      - uses: actions/checkout@v4
+        with: { repository: '${{ env.HLSDK_REPO }}', ref: '${{ env.HLSDK_BSHIFT_REF }}', path: games-src/hlsdk-bshift }
+      - uses: actions/checkout@v4
+        with: { repository: '${{ env.HLSDK_REPO }}', ref: '${{ env.HLSDK_OPFOR_REF }}', path: games-src/hlsdk-opfor }
+      - uses: actions/checkout@v4
+        with: { repository: '${{ env.CS16CLIENT_REPO }}', ref: '${{ env.CS16CLIENT_REF }}', path: games-src/cs16-client, submodules: recursive }
+
+      - name: Build OpenRemix
+        run: |
+          CC=clang CXX=clang++ meson setup build/remix OpenRemix -Dbuildtype=release -Denable_tests=false --prefix=/usr
+          meson compile -C build/remix
+          meson install -C build/remix --destdir "$PWD/stage/remix"
+          cp -L /usr/lib/libSDL3.so.0 stage/remix/
+
+      - name: Build the engine
+        working-directory: xash
+        run: |
+          python3 scripts/fetch-steamaudio.py --platform linux-x64
+          python3 waf configure -8 -T release --use-sdl3 --enable-bundled-deps --enable-stbtt \
+            --enable-ref-openremix --openremix-include=../OpenRemix/public/include
+          python3 waf build
+          python3 waf install --destdir=../stage/engine
+
+      - name: Build the game code
+        run: bash xash/scripts/release/build-games.sh games-src stage/games
+
+      - name: Package
+        run: python3 xash/scripts/release/package.py --platform linux --engine stage/engine --games stage/games --remix stage/remix --output out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Xash3D-OpenRemix-linux-x64
+          path: out/*
+          compression-level: 0
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    needs: [windows-package, linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Xash3D-OpenRemix-*
+          path: out
+          merge-multiple: true
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 scripts/release/release-notes.py "$TAG" > notes.md
+          gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file notes.md out/*

@@ -21,6 +21,18 @@ This fork adds `ref_openremix`, a path-traced renderer for Half-Life built on [O
 - Half-Life from Steam (the `valve` folder).
 - 64-bit game libraries: Steam's `hl.dll`/`client.dll` are 32-bit, so build [hlsdk-portable](https://github.com/FWGS/hlsdk-portable) for x64.
 
+## Downloads
+
+Ready-to-play builds for Windows and Linux are on the [releases page](https://github.com/Veitaserum4/xash3d-fwgs-openremix/releases), with the install steps in each archive's README. [CHANGELOG.md](CHANGELOG.md) lists what changed in each release.
+
+### Making a release
+
+1. Add a section for the new version to [CHANGELOG.md](CHANGELOG.md) (`## V1.4`, ...).
+2. Push a tag of the same name: `git tag V1.4 && git push origin V1.4`.
+3. The [Release workflow](.github/workflows/release.yml) builds both packages and drafts a GitHub release with them, its notes from the changelog. Review the draft and publish it.
+
+The workflow pins the commits of OpenRemix and the game code it builds; update them there. Run it by hand (Actions > Release > Run workflow) to build the packages without a release.
+
 ## Building
 
 **Build OpenRemix first.** Follow its README; on Windows that's `scripts/windows/build-remix.ps1` from a Visual Studio x64 Developer PowerShell with Clang and the Vulkan SDK. The engine build needs its headers (`public/include`), and the game needs its runtime (`_work/packages/windows/bin`).
