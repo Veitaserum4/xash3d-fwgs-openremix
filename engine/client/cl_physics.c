@@ -29,8 +29,8 @@ leaves them where Box3D put them.
 
 static CVAR_DEFINE_AUTO( cl_phys_debris, "1", FCVAR_ARCHIVE, "breakable debris tumbles and settles with Box3D physics" );
 static CVAR_DEFINE_AUTO( cl_phys_shells, "1", FCVAR_ARCHIVE, "shell casings tumble and settle with Box3D physics" );
-static CVAR_DEFINE_AUTO( cl_phys_lifetime, "10", FCVAR_ARCHIVE, "seconds debris and shells stay at least, before fading out" );
-static CVAR_DEFINE_AUTO( cl_phys_max, "256", FCVAR_ARCHIVE, "most debris and shells moving at once; past it the oldest resting ones freeze" );
+static CVAR_DEFINE_AUTO( cl_phys_lifetime, "10", FCVAR_ARCHIVE, "seconds debris and shells stay at least, before fading out; 0 keeps them until there are cl_phys_max of them" );
+static CVAR_DEFINE_AUTO( cl_phys_max, "256", FCVAR_ARCHIVE, "most debris and shells at once; past it the oldest fade out (at most half the temp entities, which other effects need too)" );
 static CVAR_DEFINE_AUTO( cl_phys_debug, "0", 0, "show the client physics' body counts and step time" );
 
 #define CL_PHYS_MAX_DT        ( 1.0f / 30.0f ) // longer frames run slow rather than unstable
@@ -52,7 +52,8 @@ typedef struct
 	cl_phys_kind_t kind;
 	double         born;
 	qboolean       in_water;
-	qboolean       alive; // seen in the active list this frame
+	qboolean       alive;  // seen in the active list this frame
+	qboolean       fading; // made room for a newer one
 } cl_phys_tent_t;
 
 static struct
@@ -64,6 +65,7 @@ static struct
 	cl_phys_tent_t *tents; // by temp entity slot
 	int             max_tents;
 	int             num_bodies;
+	int             num_fading;
 
 	int             in_event;
 	double          step_ms;
@@ -84,6 +86,8 @@ static void CL_Physics_FreeTent( cl_phys_tent_t *t )
 	if( clphys.world && b3Body_IsValid( t->body ))
 		b3DestroyBody( t->body );
 
+	if( t->fading )
+		clphys.num_fading--;
 	memset( t, 0, sizeof( *t ));
 	clphys.num_bodies--;
 }
@@ -99,6 +103,7 @@ void CL_Physics_Clear( void )
 	clphys.world = NULL;
 	clphys.worldmodel = NULL;
 	clphys.num_bodies = 0;
+	clphys.num_fading = 0;
 }
 
 static qboolean CL_Physics_Ready( void )
@@ -197,7 +202,7 @@ static void CL_Physics_Water( cl_phys_tent_t *t, const vec3_t origin )
 
 	t->in_water = in_water;
 	b3Body_SetLinearDamping( t->body, in_water ? CL_PHYS_WATER_DAMPING : 0.0f );
-	b3Body_SetAngularDamping( t->body, in_water ? CL_PHYS_WATER_DAMPING : t->kind == CL_PHYS_SHELL ? 0.4f : 0.05f );
+	b3Body_SetAngularDamping( t->body, in_water ? CL_PHYS_WATER_DAMPING : t->kind == CL_PHYS_SHELL ? 0.4f : 0.2f );
 }
 
 void CL_Physics_Frame( void )
@@ -267,27 +272,40 @@ static cl_phys_tent_t *CL_Physics_SlotFor( int index )
 	return &clphys.tents[index];
 }
 
-// past the limit, the oldest resting one stops being simulated where it lies
-static qboolean CL_Physics_MakeRoom( void )
+// past the limit the oldest one fades out, a resting one before one still moving; the
+// limit keeps half the temp entities free, for muzzle flashes, sparks and the like
+static void CL_Physics_MakeRoom( void )
 {
-	if( clphys.num_bodies < cl_phys_max.value )
-		return true;
+	const int limit = Q_min( (int)cl_phys_max.value, clphys.max_tents / 2 );
 
-	cl_phys_tent_t *oldest = NULL;
-
-	for( int i = 0; i < clphys.max_tents; i++ )
+	while( clphys.num_bodies - clphys.num_fading >= limit )
 	{
-		cl_phys_tent_t *t = &clphys.tents[i];
+		cl_phys_tent_t *oldest = NULL;
+		qboolean oldest_awake = true;
 
-		if( t->kind != CL_PHYS_NONE && !b3Body_IsAwake( t->body ) && ( !oldest || t->born < oldest->born ))
-			oldest = t;
+		for( int i = 0; i < clphys.max_tents; i++ )
+		{
+			cl_phys_tent_t *t = &clphys.tents[i];
+
+			if( t->kind == CL_PHYS_NONE || t->fading )
+				continue;
+
+			const qboolean awake = b3Body_IsAwake( t->body );
+			if( !oldest || ( oldest_awake && !awake ) || ( awake == oldest_awake && t->born < oldest->born ))
+			{
+				oldest = t;
+				oldest_awake = awake;
+			}
+		}
+
+		if( !oldest )
+			return;
+
+		oldest->fading = true;
+		oldest->tent->die = Q_min( oldest->tent->die, cl.time + 1.0f );
+		SetBits( oldest->tent->flags, FTENT_FADEOUT );
+		clphys.num_fading++;
 	}
-
-	if( !oldest )
-		return false;
-
-	CL_Physics_FreeTent( oldest );
-	return true;
 }
 
 void CL_Physics_TempEntSpawn( TEMPENTITY *tent, int index, qboolean shell )
@@ -306,9 +324,7 @@ void CL_Physics_TempEntSpawn( TEMPENTITY *tent, int index, qboolean shell )
 		return;
 
 	CL_Physics_FreeTent( t );
-
-	if( !CL_Physics_MakeRoom( ))
-		return;
+	CL_Physics_MakeRoom();
 
 	const b3HullData *hull = Phys_StudioHull( clphys.world, tent->entity.model, tent->entity.curstate.body );
 	if( !hull )
@@ -322,7 +338,7 @@ void CL_Physics_TempEntSpawn( TEMPENTITY *tent, int index, qboolean shell )
 	def.rotation = Phys_QuatFromAngles( tent->entity.angles, true );
 	def.linearVelocity = Phys_Metres( tent->entity.baseline.origin );
 	def.angularVelocity = (b3Vec3){ DEG2RAD( (*avel)[2] ), DEG2RAD( (*avel)[0] ), DEG2RAD( (*avel)[1] ) };
-	def.angularDamping = shell ? 0.4f : 0.05f; // round shells would roll on forever
+	def.angularDamping = shell ? 0.4f : 0.2f; // round shells would roll on forever
 	def.userData = t;
 	def.sleepThreshold = 0.1f; // m/s: small pieces under HL's gravity jitter just above the default
 	def.isBullet = shell; // small and fast: no tunnelling through thin floors
@@ -336,8 +352,12 @@ void CL_Physics_TempEntSpawn( TEMPENTITY *tent, int index, qboolean shell )
 	b3CreateHullShape( body, &shape, hull );
 
 	// they come to rest now, so they're seen lying there: stay a while, then fade
-	tent->die = Q_max( tent->die, cl.time + cl_phys_lifetime.value + COM_RandomFloat( 0.0f, 1.0f ));
+	if( cl_phys_lifetime.value <= 0.0f )
+		tent->die = cl.time + 1e6; // until the limit makes room for newer ones
+	else tent->die = Q_max( tent->die, cl.time + cl_phys_lifetime.value + COM_RandomFloat( 0.0f, 1.0f ));
 	SetBits( tent->flags, FTENT_FADEOUT );
+	if( !tent->entity.baseline.renderamt )
+		tent->entity.baseline.renderamt = tent->entity.curstate.renderamt; // shells have none to fade from
 
 	t->tent = tent;
 	t->body = body;
@@ -372,6 +392,16 @@ void CL_Physics_TempEntsBeforeUpdate( void )
 
 		Phys_Units( xf.p, tent->entity.origin );
 		Phys_AnglesFromQuat( xf.q, tent->entity.angles, true );
+
+		// out of the map (pushed through a wall): gone
+		if( tent->entity.origin[2] < clphys.worldmodel->mins[2] - 64.0f )
+		{
+			tent->die = cl.time;
+			ClearBits( tent->flags, FTENT_FADEOUT );
+			CL_Physics_FreeTent( t );
+			continue;
+		}
+
 		CL_Physics_Water( t, tent->entity.origin );
 
 		VectorClear( tent->entity.baseline.origin );
