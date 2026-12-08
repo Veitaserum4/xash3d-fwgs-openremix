@@ -1516,8 +1516,18 @@ R_StudioSetupTimings
 */
 static void R_StudioSetupTimings( void )
 {
-	g_studio.frametime = tr.frametime;
-	g_studio.time = tr.realtime;
+	// the game's own clock, as the entities' animtime is: animations and their events
+	// (a weapon's reload sounds) land on the right frames; realtime only for the menu
+	if( gp_cl && FBitSet( RI.rvp.flags, RF_DRAW_WORLD ))
+	{
+		g_studio.time = gp_cl->time;
+		g_studio.frametime = gp_cl->time - gp_cl->oldtime;
+	}
+	else
+	{
+		g_studio.time = tr.realtime;
+		g_studio.frametime = tr.frametime;
+	}
 	g_studio.framecount = tr.framecount;
 	g_studio.interpolate = true;
 }
