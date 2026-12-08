@@ -87,11 +87,11 @@ jobs:
           sparse-checkout: public/include
 
       - uses: actions/checkout@v4
-        with: { repository: '${{ env.HLSDK_REPO }}', ref: '${{ env.HLSDK_MASTER_REF }}', path: games-src/hlsdk-master }
+        with: { repository: '${{ env.HLSDK_REPO }}', ref: '${{ env.HLSDK_MASTER_REF }}', path: games-src/hlsdk-master, submodules: recursive }
       - uses: actions/checkout@v4
-        with: { repository: '${{ env.HLSDK_REPO }}', ref: '${{ env.HLSDK_BSHIFT_REF }}', path: games-src/hlsdk-bshift }
+        with: { repository: '${{ env.HLSDK_REPO }}', ref: '${{ env.HLSDK_BSHIFT_REF }}', path: games-src/hlsdk-bshift, submodules: recursive }
       - uses: actions/checkout@v4
-        with: { repository: '${{ env.HLSDK_REPO }}', ref: '${{ env.HLSDK_OPFOR_REF }}', path: games-src/hlsdk-opfor }
+        with: { repository: '${{ env.HLSDK_REPO }}', ref: '${{ env.HLSDK_OPFOR_REF }}', path: games-src/hlsdk-opfor, submodules: recursive }
       - uses: actions/checkout@v4
         with: { repository: '${{ env.CS16CLIENT_REPO }}', ref: '${{ env.CS16CLIENT_REF }}', path: games-src/cs16-client, submodules: recursive }
 
@@ -164,11 +164,11 @@ jobs:
           path: OpenRemix
           submodules: true
       - uses: actions/checkout@v4
-        with: { repository: '${{ env.HLSDK_REPO }}', ref: '${{ env.HLSDK_MASTER_REF }}', path: games-src/hlsdk-master }
+        with: { repository: '${{ env.HLSDK_REPO }}', ref: '${{ env.HLSDK_MASTER_REF }}', path: games-src/hlsdk-master, submodules: recursive }
       - uses: actions/checkout@v4
-        with: { repository: '${{ env.HLSDK_REPO }}', ref: '${{ env.HLSDK_BSHIFT_REF }}', path: games-src/hlsdk-bshift }
+        with: { repository: '${{ env.HLSDK_REPO }}', ref: '${{ env.HLSDK_BSHIFT_REF }}', path: games-src/hlsdk-bshift, submodules: recursive }
       - uses: actions/checkout@v4
-        with: { repository: '${{ env.HLSDK_REPO }}', ref: '${{ env.HLSDK_OPFOR_REF }}', path: games-src/hlsdk-opfor }
+        with: { repository: '${{ env.HLSDK_REPO }}', ref: '${{ env.HLSDK_OPFOR_REF }}', path: games-src/hlsdk-opfor, submodules: recursive }
       - uses: actions/checkout@v4
         with: { repository: '${{ env.CS16CLIENT_REPO }}', ref: '${{ env.CS16CLIENT_REF }}', path: games-src/cs16-client, submodules: recursive }
 
