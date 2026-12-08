@@ -47,6 +47,7 @@ void Phys_BeginColliders( phys_world_t *pw );
 void Phys_BrushCollider( phys_world_t *pw, int num, model_t *mod, const vec3_t origin, const vec3_t angles, float dt );
 void Phys_CharacterCollider( phys_world_t *pw, int num, const vec3_t origin, const vec3_t mins, const vec3_t maxs, float dt );
 void Phys_EndColliders( phys_world_t *pw );
+int Phys_ColliderEntity( b3BodyId body ); // the entity a world or collider body stands for: 0 for the world
 void Phys_PrintAwakeColliders( const phys_world_t *pw );
 
 // a convex hull of a studio model's submodels for this body, in its rest pose, in metres;

@@ -564,14 +564,23 @@ static void Phys_MoveCollider( phys_collider_t *c, const vec3_t origin, b3Quat q
 }
 
 // a collider starts out static; it turns kinematic when it moves
-static b3BodyId Phys_ColliderBody( phys_world_t *pw, const vec3_t origin, b3Quat q )
+static b3BodyId Phys_ColliderBody( phys_world_t *pw, int num, const vec3_t origin, b3Quat q )
 {
 	b3BodyDef def = b3DefaultBodyDef();
 
 	def.type = b3_staticBody;
+	def.userData = (void *)(intptr_t)num;
 	def.position = Phys_Metres( origin );
 	def.rotation = q;
 	return b3CreateBody( pw->id, &def );
+}
+
+int Phys_ColliderEntity( b3BodyId body )
+{
+	if( !b3Body_IsValid( body ) || b3Body_GetType( body ) == b3_dynamicBody )
+		return 0;
+
+	return (int)(intptr_t)b3Body_GetUserData( body );
 }
 
 void Phys_BrushCollider( phys_world_t *pw, int num, model_t *mod, const vec3_t origin, const vec3_t angles, float dt )
@@ -589,7 +598,7 @@ void Phys_BrushCollider( phys_world_t *pw, int num, model_t *mod, const vec3_t o
 		const phys_brush_shape_t *shape = Phys_BrushShape( pw, mod );
 		b3ShapeDef def = b3DefaultShapeDef();
 
-		c->body = Phys_ColliderBody( pw, origin, q );
+		c->body = Phys_ColliderBody( pw, num, origin, q );
 		c->mod = mod;
 		VectorCopy( origin, c->origin );
 
@@ -622,7 +631,7 @@ void Phys_CharacterCollider( phys_world_t *pw, int num, const vec3_t origin, con
 		const b3Capsule capsule = { Phys_Metres( bottom ), Phys_Metres( top ), radius * PHYS_SCALE };
 		b3ShapeDef def = b3DefaultShapeDef();
 
-		c->body = Phys_ColliderBody( pw, origin, b3Quat_identity );
+		c->body = Phys_ColliderBody( pw, num, origin, b3Quat_identity );
 		VectorCopy( mins, c->mins );
 		VectorCopy( maxs, c->maxs );
 		VectorCopy( origin, c->origin );

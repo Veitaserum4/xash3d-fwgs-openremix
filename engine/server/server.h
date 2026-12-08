@@ -520,6 +520,15 @@ qboolean SV_InitPhysicsAPI( void );
 void SV_CheckVelocity( edict_t *ent );
 qboolean SV_PlayerRunThink( edict_t *ent, float frametime, double time );
 void SV_Impact( edict_t *e1, edict_t *e2, trace_t *trace );
+
+//
+// sv_physics.c
+//
+void SV_Physics_Init( void );
+void SV_Physics_Clear( void );
+void SV_Physics_Frame( void );
+qboolean SV_Physics_TakeGib( edict_t *ent );
+void SV_Physics_Explosion( const vec3_t origin );
 void SV_FreeOldEntities( void );
 
 //

@@ -2501,6 +2501,16 @@ static qboolean SV_RewriteMessage( void )
 	return false;
 }
 
+// explosions the game sends, for the gibs' physics: a temp entity's type and first coordinates
+static struct
+{
+	qboolean active;
+	int      type;
+	int      bytes;
+	int      coords;
+	vec3_t   origin;
+} sv_te_sniff;
+
 /*
 =============
 pfnMessageBegin
@@ -2517,6 +2527,9 @@ static void GAME_EXPORT pfnMessageBegin( int msg_dest, int msg_num, const float 
 
 	// check range
 	msg_num = bound( svc_bad, msg_num, 255 );
+
+	memset( &sv_te_sniff, 0, sizeof( sv_te_sniff ));
+	sv_te_sniff.active = msg_num == svc_temp_entity;
 
 	svgame.msg_rewrite_index = 0;
 	svgame.msg_rewrite_pos = 0;
@@ -2604,6 +2617,10 @@ static void GAME_EXPORT pfnMessageEnd( void )
 	if( svgame.msg_name ) name = svgame.msg_name;
 	if( !svgame.msg_started ) Host_Error( "%s: called with no active message\n", __func__ );
 	svgame.msg_started = false;
+
+	if( sv_te_sniff.active && sv_te_sniff.coords == 3 && ( sv_te_sniff.type == TE_EXPLOSION || sv_te_sniff.type == TE_EXPLOSION2 ))
+		SV_Physics_Explosion( sv_te_sniff.origin );
+	sv_te_sniff.active = false;
 
 	if( MSG_CheckOverflow( &sv.multicast ))
 	{
@@ -2718,6 +2735,8 @@ pfnWriteByte
 static void GAME_EXPORT pfnWriteByte( int iValue )
 {
 	if( iValue == -1 ) iValue = 0xFF; // convert char to byte
+	if( sv_te_sniff.active && sv_te_sniff.bytes++ == 0 )
+		sv_te_sniff.type = (byte)iValue;
 	MSG_WriteByte( &sv.multicast, (byte)iValue );
 	if( svgame.msg_trace ) Con_Printf( "\t^3%s( %i )\n", __func__, iValue );
 	svgame.msg_realsize++;
@@ -2786,6 +2805,8 @@ pfnWriteCoord
 */
 static void GAME_EXPORT pfnWriteCoord( float flValue )
 {
+	if( sv_te_sniff.active && sv_te_sniff.bytes == 1 && sv_te_sniff.coords < 3 )
+		sv_te_sniff.origin[sv_te_sniff.coords++] = flValue;
 	MSG_WriteCoord( &sv.multicast, flValue );
 	if( svgame.msg_trace ) Con_Printf( "\t^3%s( %f )\n", __func__, flValue );
 	svgame.msg_realsize += 2;

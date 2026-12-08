@@ -1415,6 +1415,13 @@ static void SV_Physics_Toss( edict_t *ent )
 
 	SV_CheckWater( ent );
 
+	// Box3D moves gibs
+	if( SV_Physics_TakeGib( ent ))
+	{
+		SV_RunThink( ent );
+		return;
+	}
+
 	// regular thinking
 	if( !SV_RunThink( ent )) return;
 
@@ -1785,6 +1792,8 @@ void SV_Physics( void )
 
 	// let the progs know that a new frame has started
 	svgame.dllFuncs.pfnStartFrame();
+
+	SV_Physics_Frame();
 
 	// treat each object in turn
 	for( int i = 0; i < svgame.numEntities; i++ )

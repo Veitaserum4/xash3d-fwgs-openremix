@@ -709,6 +709,7 @@ void SV_DeactivateServer( void )
 	SV_FreeEdicts ();
 
 	PM_ClearPhysEnts( svgame.pmove );
+	SV_Physics_Clear();
 
 	SV_EmptyStringPool( true );
 	Mem_EmptyPool( svgame.stringspool );

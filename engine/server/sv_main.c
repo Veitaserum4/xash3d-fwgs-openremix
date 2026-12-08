@@ -1005,6 +1005,8 @@ void SV_Init( void )
 	Cvar_RegisterVariable( &sv_query_rate_limit );
 	Cvar_RegisterVariable( &sv_connect_max_per_ip );
 
+	SV_Physics_Init();
+
 	// when we in developer-mode automatically turn cheats on
 	if( host_developer.value ) Cvar_SetValue( "sv_cheats", 1.0f );
 

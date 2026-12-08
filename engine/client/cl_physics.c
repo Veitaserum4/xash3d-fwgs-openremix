@@ -185,7 +185,11 @@ static void CL_Physics_HitSounds( void )
 			if( !b3Shape_IsValid( shape ))
 				continue;
 
-			cl_phys_tent_t *t = b3Body_GetUserData( b3Shape_GetBody( shape ));
+			const b3BodyId body = b3Shape_GetBody( shape );
+			if( b3Body_GetType( body ) != b3_dynamicBody )
+				continue; // colliders carry entity numbers
+
+			cl_phys_tent_t *t = b3Body_GetUserData( body );
 			if( t && t->tent )
 				CL_TempEntHitSound( t->tent, speed );
 		}
