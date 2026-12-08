@@ -24,6 +24,7 @@ Releases of Xash3D FWGS + OpenRemix. Download them from the [releases page](http
 - **Typing works in the menus** (player name, server passwords and other text fields).
 - **Alt+X opens the OpenRemix overlay** as well as closing it.
 - **The mouse stays captured in Counter-Strike,** so you can look around.
+- **Muzzle flashes no longer linger on the gun or stack up** after shooting.
 
 ### Known issues
 - On Linux, the included XashMod mod (extra lights and material settings) is not loaded yet.
