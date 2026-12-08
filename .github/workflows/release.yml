@@ -16,7 +16,7 @@ on:
 
 env:
   OPENREMIX_REPO: Veitaserum4/OpenRemix-J
-  OPENREMIX_REF: c6a00f2aae78c65b56571b4aa9e6bf13f17900a7 # fix/host-text-input, on upstream main
+  OPENREMIX_REF: beb25b77906291f4cbc132f2345c350842c2221a # xashopenremix: upstream main with the fixes in PRs (text input, G-buffer back faces)
   HLSDK_REPO: FWGS/hlsdk-portable
   HLSDK_MASTER_REF: b562490665c48d273f352d62228577cd003c4d92
   HLSDK_BSHIFT_REF: d071f318e6271168efc330c8186f4e8bd5222418
