@@ -584,7 +584,10 @@ qboolean R_Remix_RouteInput( void ) { return true; }
 static qboolean  g_uiOpen = false;
 static qboolean  g_toggleRequested = false;
 static qboolean  g_reinjecting = false;
-static float     g_savedMouseIgnore = 0.0f;
+// m_ignore as it was before the overlay set it, kept in the config: m_ignore is archived, and a
+// config written while the overlay is open (quitting with it open) would keep the mouse free for
+// good. -1 when the overlay does not hold it
+static cvar_t  *rt_saved_m_ignore;
 static SDL_Event g_heldEvents[MAX_HELD_EVENTS];
 static int       g_numHeldEvents = 0;
 
@@ -617,7 +620,26 @@ static bool SDLCALL R_Remix_EventFilter( void *userdata, SDL_Event *event )
 		return event->type == SDL_EVENT_KEY_UP || event->type == SDL_EVENT_MOUSE_BUTTON_UP;
 	}
 
+	// OpenRemix reads its own shortcut (Alt+X unless the profile changed it) only in its event
+	// pump, which runs only while the overlay is open. Copy key presses with a modifier to it, so
+	// the shortcut opens the overlay too; the engine still gets them
+	if( event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat &&
+	    ( event->key.mod & ( SDL_KMOD_ALT | SDL_KMOD_CTRL | SDL_KMOD_GUI )) &&
+	    g_numHeldEvents < MAX_HELD_EVENTS )
+		g_heldEvents[g_numHeldEvents++] = *event;
+
 	return true;
+}
+
+static void R_Remix_RestoreMouseIgnore( void )
+{
+	float saved = gEngfuncs.pfnGetCvarFloat( "_rt_saved_m_ignore" );
+
+	if( saved < 0.0f )
+		return;
+
+	gEngfuncs.Cvar_SetValue( "m_ignore", saved );
+	gEngfuncs.Cvar_SetValue( "_rt_saved_m_ignore", -1.0f );
 }
 
 // The engine stops reading the mouse, releases it and shows the cursor while m_ignore is set
@@ -629,14 +651,17 @@ static void R_Remix_SetUIOpen( qboolean open )
 	g_uiOpen = open;
 	g_numHeldEvents = 0;
 
+	if( !rt_saved_m_ignore )
+		rt_saved_m_ignore = gEngfuncs.Cvar_Get( "_rt_saved_m_ignore", "-1", FCVAR_ARCHIVE, "m_ignore before the OpenRemix overlay opened (-1: not held)" );
+
 	if( open )
 	{
-		g_savedMouseIgnore = gEngfuncs.pfnGetCvarFloat( "m_ignore" );
+		gEngfuncs.Cvar_SetValue( "_rt_saved_m_ignore", gEngfuncs.pfnGetCvarFloat( "m_ignore" ));
 		gEngfuncs.Cvar_SetValue( "m_ignore", 1.0f );
 	}
 	else
 	{
-		gEngfuncs.Cvar_SetValue( "m_ignore", g_savedMouseIgnore );
+		R_Remix_RestoreMouseIgnore();
 	}
 }
 
@@ -685,13 +710,20 @@ qboolean R_Remix_RouteInput( void )
 	if( g_remix.GetUIState )
 		R_Remix_SetUIOpen( g_remix.GetUIState() != REMIXAPI_UI_STATE_NONE );
 
+	// a config saved while the overlay was open: give the mouse back
+	if( !g_uiOpen && rt_saved_m_ignore )
+		R_Remix_RestoreMouseIgnore();
+
+	// with the overlay closed, the held events are shortcut candidates for OpenRemix's pump
+	qboolean pump = g_uiOpen || g_numHeldEvents > 0;
+
 	g_reinjecting = true;
 	for( int i = 0; i < g_numHeldEvents; i++ )
 		SDL_PushEvent( &g_heldEvents[i] );
 	g_reinjecting = false;
 	g_numHeldEvents = 0;
 
-	return g_uiOpen;
+	return pump;
 }
 #endif
 
@@ -805,6 +837,7 @@ qboolean R_Remix_Startup( void *hwnd )
 
 	g_remixState.isStarted = true;
 #if !defined(_WIN32)
+	rt_saved_m_ignore = gEngfuncs.Cvar_Get( "_rt_saved_m_ignore", "-1", FCVAR_ARCHIVE, "m_ignore before the OpenRemix overlay opened (-1: not held)" );
 	SDL_SetEventFilter( R_Remix_EventFilter, NULL );
 #endif
 	gEngfuncs.Con_Reportf( S_NOTE "ref_openremix: OpenRemix renderer started on HWND 0x%p\n", hwnd );
