@@ -81,7 +81,11 @@ GNU General Public License for more details.
 // 19. Added R_Set2DOffset. Translates everything drawn in 2D mode, including TriAPI, by the given
 //     screen-space offset until it's changed again. Used to draw VGUI panels in their own coordinates.
 // 20. R_ClearAllDecals now accepts includePermanent argument.
-#define REF_API_VERSION 20
+// 21. Added CL_StudioPose for ragdolls. Renderers call it with a studio entity's world-space bones
+//     before skinning or lighting them; the engine may replace them in place (and returns true).
+//     With bones NULL it only tells whether the entity is a ragdoll, whose bones can be far from
+//     its origin, so it shouldn't be culled by its sequence's bounds.
+#define REF_API_VERSION 21
 
 #define TF_SKY		(TF_SKYSIDE|TF_NOMIPMAP|TF_ALLOW_NEAREST)
 #define TF_FONT		(TF_NOMIPMAP|TF_CLAMP|TF_ALLOW_NEAREST)
@@ -531,6 +535,9 @@ typedef struct ref_api_s
 
 	// sprites
 	struct mspriteframe_s *(*R_GetSpriteFrame)( const struct model_s *pModel, int frame, float yaw );
+
+	// ragdolls
+	qboolean (*CL_StudioPose)( struct cl_entity_s *ent, const studiohdr_t *hdr, matrix3x4 *bones, int numbones );
 } ref_api_t;
 
 struct mip_s;

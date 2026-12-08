@@ -1198,6 +1198,10 @@ static int R_StudioCheckBBox( void )
 	if( !RI.currententity || !RI.currentmodel )
 		return false;
 
+	// a ragdoll's bones aren't in its sequence's bounds
+	if( gEngfuncs.CL_StudioPose( RI.currententity, NULL, NULL, 0 ))
+		return true;
+
 	return R_StudioComputeBBox( NULL );
 }
 
@@ -1288,12 +1292,27 @@ R_StudioSetupLighting
 
 ===============
 */
+/*
+===============
+R_StudioRagdollPose
+
+a ragdoll's bones replace the animation's
+===============
+*/
+static void R_StudioRagdollPose( void )
+{
+	if( RI.currententity && gEngfuncs.CL_StudioPose( RI.currententity, m_pStudioHeader, g_studio.bonestransform, m_pStudioHeader->numbones ))
+		memcpy( g_studio.lighttransform, g_studio.bonestransform, sizeof( matrix3x4 ) * m_pStudioHeader->numbones );
+}
+
 static void R_StudioSetupLighting( alight_t *plight )
 {
 	float	scale = 1.0f;
 
 	if( !m_pStudioHeader || !plight )
 		return;
+
+	R_StudioRagdollPose(); // the light follows a ragdoll's bones too
 
 	if( RI.currententity != NULL )
 		scale = RI.currententity->curstate.scale;
@@ -1948,6 +1967,7 @@ static void R_StudioDrawPoints( void )
 
 	if( !m_pStudioHeader ) return;
 
+	R_StudioRagdollPose();
 
 	g_studio.numverts = g_studio.numelems = 0;
 

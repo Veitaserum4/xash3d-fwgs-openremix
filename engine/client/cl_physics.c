@@ -94,6 +94,8 @@ static void CL_Physics_FreeTent( cl_phys_tent_t *t )
 
 void CL_Physics_Clear( void )
 {
+	CL_Ragdoll_Clear();
+
 	for( int i = 0; i < clphys.max_tents; i++ )
 		CL_Physics_FreeTent( &clphys.tents[i] );
 
@@ -104,6 +106,16 @@ void CL_Physics_Clear( void )
 	clphys.worldmodel = NULL;
 	clphys.num_bodies = 0;
 	clphys.num_fading = 0;
+}
+
+static qboolean CL_Physics_Ready( void );
+
+// the client's world, for the ragdolls; make: make it now if it's due
+phys_world_t *CL_Physics_World( qboolean make )
+{
+	if( make && !CL_Physics_Ready( ))
+		return NULL;
+	return clphys.world;
 }
 
 static qboolean CL_Physics_Ready( void )
@@ -149,6 +161,9 @@ static void CL_Physics_Colliders( float dt )
 		if( !ent || !ent->model || ent->curstate.messagenum != cl.parsecount || FBitSet( ent->curstate.effects, EF_NODRAW ))
 			continue;
 
+		if( CL_Ragdoll_Has( ent ))
+			continue; // the corpse is its ragdoll: no pushing that
+
 		if( ent->model->type == mod_brush && ent->curstate.solid == SOLID_BSP )
 			Phys_BrushCollider( clphys.world, i, ent->model, ent->origin, ent->angles, dt );
 		else if( ent->model->type == mod_studio && ( ent->curstate.solid == SOLID_SLIDEBOX || ent->curstate.solid == SOLID_BBOX ))
@@ -186,8 +201,8 @@ static void CL_Physics_HitSounds( void )
 				continue;
 
 			const b3BodyId body = b3Shape_GetBody( shape );
-			if( b3Body_GetType( body ) != b3_dynamicBody )
-				continue; // colliders carry entity numbers
+			if( b3Body_GetType( body ) != b3_dynamicBody || !FBitSet( b3Shape_GetFilter( shape ).categoryBits, PHYS_CAT_DEBRIS ))
+				continue; // colliders carry entity numbers, ragdolls themselves
 
 			cl_phys_tent_t *t = b3Body_GetUserData( body );
 			if( t && t->tent )
@@ -223,14 +238,18 @@ void CL_Physics_Frame( void )
 	CL_Physics_Colliders( dt );
 	Phys_Step( clphys.world, dt, clgame.movevars.gravity );
 	CL_Physics_HitSounds();
+	CL_Ragdoll_Frame();
 
 	clphys.step_ms = ( Sys_DoubleTime() - start ) * 1000.0;
 
 	if( cl_phys_debug.value )
 	{
 		const b3WorldId id = Phys_WorldId( clphys.world );
-		Con_NPrintf( 2, "physics: %d debris/shells, %d awake bodies, step %.2f ms\n",
-			clphys.num_bodies, b3World_GetAwakeBodyCount( id ), clphys.step_ms );
+		int ragdolls_moving;
+		const int ragdolls = CL_Ragdoll_Count( &ragdolls_moving );
+
+		Con_NPrintf( 2, "physics: %d debris/shells, %d ragdolls (%d moving), %d awake bodies, step %.2f ms\n",
+			clphys.num_bodies, ragdolls, ragdolls_moving, b3World_GetAwakeBodyCount( id ), clphys.step_ms );
 
 		static double next_print;
 		if( cl_phys_debug.value >= 2 && host.realtime >= next_print )
@@ -243,8 +262,8 @@ void CL_Physics_Frame( void )
 					awake++;
 			}
 
-			Con_Printf( "physics: %d debris/shells (%d moving), %d awake bodies, step %.2f ms\n",
-				clphys.num_bodies, awake, b3World_GetAwakeBodyCount( id ), clphys.step_ms );
+			Con_Printf( "physics: %d debris/shells (%d moving), %d ragdolls (%d moving), %d awake bodies, step %.2f ms\n",
+				clphys.num_bodies, awake, ragdolls, ragdolls_moving, b3World_GetAwakeBodyCount( id ), clphys.step_ms );
 			if( cl_phys_debug.value >= 3 )
 				Phys_PrintAwakeColliders( clphys.world );
 			for( int i = 0; i < clphys.max_tents; i++ )
@@ -372,6 +391,8 @@ void CL_Physics_TempEntSpawn( TEMPENTITY *tent, int index, qboolean shell )
 
 void CL_Physics_TempEntFree( int index )
 {
+	CL_Ragdoll_TempEntFree( index );
+
 	cl_phys_tent_t *t = CL_Physics_SlotFor( index );
 
 	if( t )
@@ -418,6 +439,8 @@ void CL_Physics_TempEntsBeforeUpdate( void )
 // after the game updated them: the ones it let go of are let go here too
 void CL_Physics_TempEntsAfterUpdate( TEMPENTITY *active, TEMPENTITY *pool )
 {
+	CL_Ragdoll_TempEnts( active, pool, clphys.max_tents ? clphys.max_tents : GI->max_tents );
+
 	if( !clphys.world )
 		return;
 
@@ -459,6 +482,7 @@ void CL_Physics_Explosion( const vec3_t origin, float scale )
 	def.falloff = radius * 0.5f * PHYS_SCALE;
 	def.impulsePerArea = 12.0f;
 	b3World_Explode( Phys_WorldId( clphys.world ), &def );
+	CL_Ragdoll_RecordBlast( origin, radius ); // for the ones it kills
 }
 
 void CL_Physics_BeginEvent( void )
@@ -476,6 +500,8 @@ void CL_Physics_EventTrace( const vec3_t start, const vec3_t end )
 {
 	if( !clphys.world || clphys.in_event <= 0 )
 		return;
+
+	CL_Ragdoll_RecordShot( start, end ); // for the ones it kills
 
 	vec3_t delta;
 	VectorSubtract( end, start, delta );
@@ -495,7 +521,8 @@ void CL_Physics_EventTrace( const vec3_t start, const vec3_t end )
 
 	VectorNormalize( delta );
 	const b3Vec3 dir = { delta[0], delta[1], delta[2] };
-	b3Body_ApplyLinearImpulse( body, b3MulSV( CL_PHYS_BULLET_IMPULSE, dir ), hit.point, true );
+	const qboolean ragdoll = FBitSet( b3Shape_GetFilter( hit.shapeId ).categoryBits, PHYS_CAT_RAGDOLL );
+	b3Body_ApplyLinearImpulse( body, b3MulSV( ragdoll ? CL_Ragdoll_BulletImpulse() : CL_PHYS_BULLET_IMPULSE, dir ), hit.point, true );
 }
 
 // phys_test [model|shell] [count]: debris thrown from in front of the view, for trying settings
@@ -560,11 +587,13 @@ void CL_Physics_Init( void )
 	Cvar_RegisterVariable( &cl_phys_debug );
 	Cmd_AddCommand( "phys_test", CL_Physics_Test_f, "throw debris (a model, default woodgibs) or shells (\"shell\") from in front of you" );
 	clphys.pool = Mem_AllocPool( "Client Physics" );
+	CL_Ragdoll_Init( clphys.pool );
 }
 
 void CL_Physics_Shutdown( void )
 {
 	CL_Physics_Clear();
+	CL_Ragdoll_Shutdown();
 	if( clphys.pool )
 		Mem_FreePool( &clphys.pool );
 	memset( &clphys, 0, sizeof( clphys ));

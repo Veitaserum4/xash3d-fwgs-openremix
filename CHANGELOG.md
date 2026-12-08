@@ -12,6 +12,12 @@ Releases of Xash3D FWGS + OpenRemix. Download them from the [releases page](http
   - **Reverb comes from the room you're in,** traced through the map's actual geometry and surfaces, instead of the map's preset room effects. Vents, offices, hangars and the outdoors each sound like themselves.
   - **Distant sounds lose their highs,** as they do through air.
   - Settings are under **Options > Audio**: ray-traced audio on or off, HRTF, reflections and quality. Console variables start with `s_rt_` (`s_rt_reverb_gain`, `s_rt_reverb_lowcut`, ...). `s_rt 0` switches back to the original sound.
+- **Physics,** using [Box3D](https://github.com/erincatto/box3d). It's only for show: nothing you or the AI do depends on it.
+  - **Debris and shell casings** tumble, roll down stairs and pile up, with impact sounds. They stay 10 seconds by default, or until there are too many.
+  - **Gibs** bounce off walls and each other, leave blood where they hit, and settle.
+  - **Ragdolls.** Monsters and players go limp when they die and fall where physics takes them: down stairs, over railings, against walls. The shot or blast that killed them throws them.
+  - Explosions, bullets, doors and walking push everything around.
+  - Settings are under **Options > Physics**: each kind on or off, how long debris stays, and the limits. Console variables start with `cl_phys_`, `cl_ragdoll` and `sv_phys_`.
 - **Caustics on glass.** Options > Ray Tracing can now turn caustics on for glass as well as water.
 - **Updated to the latest Xash3D FWGS.** This brings:
   - copy, paste and text selection in the console;

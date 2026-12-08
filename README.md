@@ -1,6 +1,6 @@
 # Xash3D FWGS + OpenRemix
 
-This fork adds `ref_openremix`, a path-traced renderer for Half-Life built on [OpenRemix](https://github.com/Veitaserum4/OpenRemix-J). The engine is unchanged from upstream Xash3D FWGS; the fork adds the renderer (`ref/openremix`), a **Ray tracing** options page in the game menu, and ray-traced audio through [Steam Audio](https://github.com/ValveSoftware/steam-audio).
+This fork adds `ref_openremix`, a path-traced renderer for Half-Life built on [OpenRemix](https://github.com/Veitaserum4/OpenRemix-J). The engine is unchanged from upstream Xash3D FWGS; the fork adds the renderer (`ref/openremix`), a **Ray tracing** options page in the game menu, ray-traced audio through [Steam Audio](https://github.com/ValveSoftware/steam-audio), and physics for debris, gibs and ragdolls through [Box3D](https://github.com/erincatto/box3d).
 
 > This project uses AI-generated code.
 
@@ -13,6 +13,7 @@ This fork adds `ref_openremix`, a path-traced renderer for Half-Life built on [O
 - Optional [XashRT](https://github.com/sultim-t/xash-rt) content: material settings, HD textures, normal and roughness/metal maps, and extra map geometry and lights such as mirrors.
 - The original HUD and menus, plus upscaling (DLSS, FSR 3.1), DLSS frame generation and volumetric fog.
 - Ray-traced audio (Steam Audio): 3D audio for headphones (HRTF), walls that muffle what's behind them by what they're made of, doors that block sound while closed, and reverb traced through the map instead of its room presets.
+- Physics (Box3D): breakable debris, shell casings and gibs tumble, roll and settle; characters go limp when they die. Doors, explosions, bullets and walking push them around. It's only for show: nothing you or the AI do depends on it.
 
 ## Requirements
 
@@ -158,6 +159,26 @@ Material settings (glass, glow, XashRT) take effect on the next map load.
 | `s_rt_materials` | | Console command: the acoustic material of each texture in the map |
 
 Your own sounds (weapons, footsteps) stay centred as in Half-Life, but the room still echoes them. Start with `-nosteamaudio` to leave Steam Audio unloaded.
+
+### Physics
+
+**Options → Physics** has the switches and limits; they work with any renderer. Console variables:
+
+| Cvar | Default | Effect |
+|---|---|---|
+| `cl_phys_debris` | 1 | Breakable debris (crates, glass, walls) uses Box3D |
+| `cl_phys_shells` | 1 | Shell casings use Box3D |
+| `cl_phys_lifetime` | 10 | Seconds debris and casings stay before fading; 0 keeps them until `cl_phys_max` is reached |
+| `cl_phys_max` | 256 | Most debris pieces and casings at once; past it the oldest fade out (at most half of the temp entities) |
+| `sv_phys_gibs` | 1 | Gibs use Box3D (single player and listen servers; other players see them move as the server does) |
+| `cl_ragdolls` | 1 | Characters playing a death animation go limp: monsters, and players in multiplayer and Counter-Strike |
+| `cl_ragdoll_max` | 16 | Most ragdolls moving at once; past it the oldest resting one freezes where it lies |
+| `cl_ragdoll_delay` | 0 | Seconds of the death animation played before going limp |
+| `cl_phys_debug` | 0 | 1 shows body counts and step time; 2 and 3 also print them to the console |
+| `sv_phys_debug` | 0 | Print the server's gibs to the console |
+| `phys_test` | | Console command: throw debris (`phys_test models/woodgibs.mdl 12`) or casings (`phys_test shell`) in front of you |
+
+Corpses that the level designer placed already dead keep their pose. Ragdolls are built from each model's hitboxes, so any model with a skeleton and hitboxes works, including custom ones.
 
 Until you save a profile in the overlay, OpenRemix starts with Xash3D's look: DLSS Balanced, 8 bounces, exposure 0.53, bloom 0.11 (spread 0.43), ORCA on, and contrast before tonemapping at 1.41. A saved profile (`openremix/profiles/`) replaces these.
 

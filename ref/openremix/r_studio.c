@@ -961,6 +961,10 @@ static void R_StudioDrawPoints( void )
 	if( m_skinnum > 0 && m_skinnum < m_pStudioHeader->numskinfamilies )
 		pskinref += ( m_skinnum * m_pStudioHeader->numskinref );
 
+	// a ragdoll's bones replace the animation's
+	if( RI.currententity && gEngfuncs.CL_StudioPose( RI.currententity, m_pStudioHeader, g_studio.bonestransform, m_pStudioHeader->numbones ))
+		memcpy( g_studio.lighttransform, g_studio.bonestransform, sizeof( matrix3x4 ) * m_pStudioHeader->numbones );
+
 	// CPU Software Skinning: evaluate deformed vertex positions
 	for( int i = 0; i < m_pSubModel->numverts; i++ )
 	{

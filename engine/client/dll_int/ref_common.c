@@ -449,6 +449,8 @@ static const ref_api_t gEngfuncs =
 
 	R_GetWindowHandle,
 	R_GetSpriteFrame,
+
+	CL_Ragdoll_StudioPose,
 };
 
 static void R_UnloadProgs( void )

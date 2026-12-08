@@ -1137,6 +1137,23 @@ void CL_Physics_Explosion( const vec3_t origin, float scale );
 void CL_Physics_BeginEvent( void );
 void CL_Physics_EndEvent( void );
 void CL_Physics_EventTrace( const vec3_t start, const vec3_t end );
+struct phys_world_s *CL_Physics_World( qboolean make );
+
+//
+// cl_ragdoll.c
+//
+void CL_Ragdoll_Init( poolhandle_t pool );
+void CL_Ragdoll_Shutdown( void );
+void CL_Ragdoll_Clear( void );
+void CL_Ragdoll_Frame( void );
+qboolean CL_Ragdoll_Has( const cl_entity_t *ent );
+qboolean CL_Ragdoll_StudioPose( cl_entity_t *ent, const studiohdr_t *hdr, matrix3x4 *bones, int numbones );
+void CL_Ragdoll_TempEnts( TEMPENTITY *active, TEMPENTITY *pool, int max_tents );
+void CL_Ragdoll_TempEntFree( int index );
+int CL_Ragdoll_Count( int *active );
+void CL_Ragdoll_RecordShot( const vec3_t start, const vec3_t end );
+void CL_Ragdoll_RecordBlast( const vec3_t origin, float radius );
+float CL_Ragdoll_BulletImpulse( void );
 void CL_InitViewBeams( void );
 void CL_ClearViewBeams( void );
 void CL_FreeViewBeams( void );
