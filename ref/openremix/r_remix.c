@@ -366,6 +366,20 @@ qboolean R_Remix_LoadLibrary( void )
 	return Remix_LoadAndInitialize( NULL );
 }
 
+// OpenRemix settings read from the environment that this game needs other than their defaults;
+// one the user set before launching is left alone
+static void R_Remix_SetEnvironmentDefault( const char *name, const char *value )
+{
+	if( getenv( name ))
+		return;
+#if defined( _WIN32 )
+	_putenv_s( name, value );
+	SetEnvironmentVariableA( name, value );
+#else
+	setenv( name, value, 0 );
+#endif
+}
+
 qboolean Remix_LoadAndInitialize( const char *custom_path )
 {
 	if( g_remixState.isLoaded )
@@ -382,6 +396,10 @@ qboolean Remix_LoadAndInitialize( const char *custom_path )
 	}
 
 	gEngfuncs.Con_Printf( S_NOTE "ref_openremix: Found remix library at: " RPATH_FMT "\n", dllPath );
+
+	// The G-buffer's frustum culling (OpenRemix 800a6fce) leaves holes in the world at some
+	// views: off until it's fixed
+	R_Remix_SetEnvironmentDefault( "REMIX_PRIMARY_FRUSTUM_CULL", "0" );
 
 	remixapi_HMODULE hDll = R_Remix_OpenLibrary( dllPath, dllDir );
 	if( !hDll )
