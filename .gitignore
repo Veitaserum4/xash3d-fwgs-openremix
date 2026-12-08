@@ -379,3 +379,6 @@ GEMINI.md
 .agents/
 __pycache__/
 *.pyc
+
+# local Linux game folder (waf install --destdir=_game)
+/_game/
