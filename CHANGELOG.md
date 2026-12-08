@@ -17,7 +17,7 @@ Releases of Xash3D FWGS + OpenRemix. Download them from the [releases page](http
   - **Gibs** bounce off walls and each other, leave blood where they hit, and settle.
   - **Ragdolls.** Monsters and players go limp when they die and fall where physics takes them: down stairs, over railings, against walls. The shot or blast that killed them throws them.
   - Explosions, bullets, doors and walking push everything around.
-  - Settings are under **Options > Physics**: each kind on or off, how long debris stays, and the limits. Console variables start with `cl_phys_`, `cl_ragdoll` and `sv_phys_`.
+  - Settings are under **Options > Physics**: each kind on or off, how long debris stays, the limits, and how stiff ragdolls are. Console variables start with `cl_phys_`, `cl_ragdoll` and `sv_phys_`.
 - **Caustics on glass.** Options > Ray Tracing can now turn caustics on for glass as well as water.
 - **Updated to the latest Xash3D FWGS.** This brings:
   - copy, paste and text selection in the console;

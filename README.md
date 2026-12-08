@@ -174,11 +174,12 @@ Your own sounds (weapons, footsteps) stay centred as in Half-Life, but the room 
 | `cl_ragdolls` | 1 | Characters playing a death animation go limp: monsters, and players in multiplayer and Counter-Strike |
 | `cl_ragdoll_max` | 16 | Most ragdolls moving at once; past it the oldest resting one freezes where it lies |
 | `cl_ragdoll_delay` | 0 | Seconds of the death animation played before going limp |
+| `cl_ragdoll_stiffness` | 1 | How stiffly the joints bend: 0 is limp, higher stiffer (applies to new ragdolls) |
 | `cl_phys_debug` | 0 | 1 shows body counts and step time; 2 and 3 also print them to the console |
 | `sv_phys_debug` | 0 | Print the server's gibs to the console |
 | `phys_test` | | Console command: throw debris (`phys_test models/woodgibs.mdl 12`) or casings (`phys_test shell`) in front of you |
 
-Corpses that the level designer placed already dead keep their pose. Ragdolls are built from each model's hitboxes, so any model with a skeleton and hitboxes works, including custom ones.
+Corpses that the level designer placed already dead keep their pose. A ragdoll's limbs collide with each other, except pairs already touching when it dies. Ragdolls are built from each model's hitboxes, so any model with a skeleton and hitboxes works, including custom ones.
 
 Until you save a profile in the overlay, OpenRemix starts with Xash3D's look: DLSS Balanced, 8 bounces, exposure 0.53, bloom 0.11 (spread 0.43), ORCA on, and contrast before tonemapping at 1.41. A saved profile (`openremix/profiles/`) replaces these.
 

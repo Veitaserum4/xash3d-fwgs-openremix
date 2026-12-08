@@ -34,6 +34,7 @@ corpse coming back into view.
 static CVAR_DEFINE_AUTO( cl_ragdolls, "1", FCVAR_ARCHIVE, "dying characters go limp and fall with Box3D physics" );
 static CVAR_DEFINE_AUTO( cl_ragdoll_max, "16", FCVAR_ARCHIVE, "most ragdolls that can move at once; past it the oldest resting one freezes where it lies" );
 static CVAR_DEFINE_AUTO( cl_ragdoll_delay, "0", FCVAR_ARCHIVE, "seconds of the death animation played before going limp" );
+static CVAR_DEFINE_AUTO( cl_ragdoll_stiffness, "1", FCVAR_ARCHIVE, "how stiffly ragdolls' joints bend: 0 is limp, 1 the default, higher stiffer" );
 
 #define RD_MAX_SLOTS      64
 #define RD_MAX_BODIES     24
@@ -46,6 +47,16 @@ static CVAR_DEFINE_AUTO( cl_ragdoll_delay, "0", FCVAR_ARCHIVE, "seconds of the d
 #define RD_RECENT_TIME    0.5   // seconds a shot or blast still pushes a ragdoll made after it
 #define RD_BULLET_IMPULSE 15.0f // N s
 #define RD_WATER_DAMPING  3.0f
+#define RD_JOINT_FRICTION 2.0f  // N m for each kg of limb, at cl_ragdoll_stiffness 1
+#define RD_TOUCH_MARGIN   0.01f // m: limbs this close when it dies never collide (they'd fly apart)
+
+// a body's shape as GJK takes it, for finding the limbs that overlap
+typedef struct
+{
+	b3Vec3 points[8];
+	int    count;
+	float  radius;
+} rd_proxy_t;
 
 typedef enum
 {
@@ -333,7 +344,7 @@ static b3Vec3 CL_Ragdoll_BoneAxis( const studiohdr_t *hdr, int bone, const mstud
 	return (b3Vec3){ 1.0f, 0.0f, 0.0f };
 }
 
-static void CL_Ragdoll_Shape( b3BodyId body, const mstudiobbox_t *box, int group )
+static void CL_Ragdoll_Shape( b3BodyId body, const mstudiobbox_t *box, rd_proxy_t *proxy )
 {
 	vec3_t half, center;
 	int axis = 0;
@@ -349,7 +360,6 @@ static void CL_Ragdoll_Shape( b3BodyId body, const mstudiobbox_t *box, int group
 	const float other1 = half[( axis + 1 ) % 3], other2 = half[( axis + 2 ) % 3];
 	b3ShapeDef def = Phys_ShapeDef( PHYS_CAT_RAGDOLL, 0.7f, 0.05f );
 
-	def.filter.groupIndex = group; // no collisions within the one ragdoll
 	def.baseMaterial.rollingResistance = 0.05f;
 
 	// long limbs are capsules, which roll and slide well; the rest boxes
@@ -365,11 +375,29 @@ static void CL_Ragdoll_Shape( b3BodyId body, const mstudiobbox_t *box, int group
 
 		const b3Capsule capsule = { Phys_Metres( c1 ), Phys_Metres( c2 ), radius * PHYS_SCALE };
 		b3CreateCapsuleShape( body, &def, &capsule );
+
+		proxy->points[0] = capsule.center1;
+		proxy->points[1] = capsule.center2;
+		proxy->count = 2;
+		proxy->radius = capsule.radius;
 	}
 	else
 	{
 		const b3BoxHull hull = b3MakeOffsetBoxHull( half[0] * PHYS_SCALE, half[1] * PHYS_SCALE, half[2] * PHYS_SCALE, Phys_Metres( center ));
 		b3CreateHullShape( body, &def, &hull.base );
+
+		for( int i = 0; i < 8; i++ )
+		{
+			const vec3_t corner =
+			{
+				center[0] + (( i & 1 ) ? half[0] : -half[0] ),
+				center[1] + (( i & 2 ) ? half[1] : -half[1] ),
+				center[2] + (( i & 4 ) ? half[2] : -half[2] ),
+			};
+			proxy->points[i] = Phys_Metres( corner );
+		}
+		proxy->count = 8;
+		proxy->radius = 0.0f;
 	}
 }
 
@@ -377,18 +405,18 @@ static void CL_Ragdoll_Shape( b3BodyId body, const mstudiobbox_t *box, int group
 static void CL_Ragdoll_Limits( const mstudiobone_t *bone, float *cone, float *twist )
 {
 	if( CL_Ragdoll_NameHas( bone, "Spine" ) || CL_Ragdoll_NameHas( bone, "Pelvis" ))
-		*cone = 30.0f, *twist = 20.0f;
+		*cone = 20.0f, *twist = 12.0f;
 	else if( CL_Ragdoll_NameHas( bone, "Neck" ) || CL_Ragdoll_NameHas( bone, "Head" ))
-		*cone = 40.0f, *twist = 40.0f;
+		*cone = 35.0f, *twist = 30.0f;
 	else if( CL_Ragdoll_NameHas( bone, "Clavicle" ))
-		*cone = 20.0f, *twist = 10.0f;
+		*cone = 15.0f, *twist = 8.0f;
 	else if( CL_Ragdoll_NameHas( bone, "UpperArm" ))
-		*cone = 80.0f, *twist = 45.0f;
+		*cone = 75.0f, *twist = 40.0f;
 	else if( CL_Ragdoll_NameHas( bone, "Thigh" ))
-		*cone = 70.0f, *twist = 20.0f;
+		*cone = 60.0f, *twist = 15.0f;
 	else if( CL_Ragdoll_NameHas( bone, "Hand" ) || CL_Ragdoll_NameHas( bone, "Foot" ))
-		*cone = 40.0f, *twist = 20.0f;
-	else *cone = 45.0f, *twist = 25.0f;
+		*cone = 35.0f, *twist = 15.0f;
+	else *cone = 40.0f, *twist = 20.0f;
 
 	*cone = DEG2RAD( *cone );
 	*twist = DEG2RAD( *twist );
@@ -432,7 +460,8 @@ static void CL_Ragdoll_Joint( cl_ragdoll_t *r, const studiohdr_t *hdr, matrix3x4
 	const b3Quat rest_b = Phys_QuatFromMatrix( rest[r->body_bone[child]] );
 	const b3Quat rest_rel = b3InvMulQuat( rest_a, rest_b ); // the child's turn from its parent, at rest
 	const b3Vec3 anchor = b3InvRotateVector( xa.q, b3Sub( xb.p, xa.p ));
-	const float friction = 0.4f * b3Body_GetMass( b ); // N m: limbs swing a little stiffly
+	// joint friction: limbs bend under their weight, but slowly, and hold where they come to rest
+	const float friction = RD_JOINT_FRICTION * Q_max( 0.0f, cl_ragdoll_stiffness.value ) * b3Body_GetMass( b );
 
 	const qboolean knee = CL_Ragdoll_NameHas( bone, "Calf" );
 	if( knee || CL_Ragdoll_NameHas( bone, "Forearm" ))
@@ -445,8 +474,8 @@ static void CL_Ragdoll_Joint( cl_ragdoll_t *r, const studiohdr_t *hdr, matrix3x4
 		def.base.localFrameA = (b3Transform){ anchor, rest_rel };
 		def.base.localFrameB = b3Transform_identity;
 		def.enableLimit = true;
-		def.lowerAngle = sign > 0.0f ? DEG2RAD( -3.0f ) : DEG2RAD( -140.0f );
-		def.upperAngle = sign > 0.0f ? DEG2RAD( 140.0f ) : DEG2RAD( 3.0f );
+		def.lowerAngle = sign > 0.0f ? DEG2RAD( -3.0f ) : DEG2RAD( -130.0f );
+		def.upperAngle = sign > 0.0f ? DEG2RAD( 130.0f ) : DEG2RAD( 3.0f );
 		def.enableMotor = true;
 		def.maxMotorTorque = friction;
 		b3CreateRevoluteJoint( Phys_WorldId( CL_Physics_World( false )), &def );
@@ -473,6 +502,48 @@ static void CL_Ragdoll_Joint( cl_ragdoll_t *r, const studiohdr_t *hdr, matrix3x4
 	def.enableMotor = true;
 	def.maxMotorTorque = friction;
 	b3CreateSphericalJoint( Phys_WorldId( CL_Physics_World( false )), &def );
+}
+
+// limbs overlapping in the death pose would push each other apart hard: those pairs never
+// collide (jointed neighbours don't anyway); the rest do, so legs and arms can't pass through
+static void CL_Ragdoll_SelfCollision( cl_ragdoll_t *r, const rd_proxy_t *proxies, const int *body_parent )
+{
+	const b3WorldId world = Phys_WorldId( CL_Physics_World( false ));
+	b3Transform xf[RD_MAX_BODIES];
+	int filtered = 0;
+
+	for( int i = 0; i < r->numbodies; i++ )
+		xf[i] = CL_Ragdoll_Transform( r->pose[r->body_bone[i]] );
+
+	for( int i = 0; i < r->numbodies; i++ )
+	{
+		for( int j = i + 1; j < r->numbodies; j++ )
+		{
+			if( body_parent[j] == i || body_parent[i] == j )
+				continue;
+
+			b3DistanceInput input = { 0 };
+			b3SimplexCache cache = { 0 };
+
+			input.proxyA = (b3ShapeProxy){ proxies[i].points, proxies[i].count, proxies[i].radius };
+			input.proxyB = (b3ShapeProxy){ proxies[j].points, proxies[j].count, proxies[j].radius };
+			input.transform = b3InvMulTransforms( xf[i], xf[j] );
+			input.useRadii = true;
+
+			const b3DistanceOutput out = b3ShapeDistance( &input, &cache, NULL, 0 );
+			if( out.distance > RD_TOUCH_MARGIN )
+				continue;
+
+			b3FilterJointDef def = b3DefaultFilterJointDef();
+			def.base.bodyIdA = r->bodies[i];
+			def.base.bodyIdB = r->bodies[j];
+			b3CreateFilterJoint( world, &def );
+			filtered++;
+		}
+	}
+
+	if( Cvar_VariableValue( "cl_phys_debug" ) >= 2 )
+		Con_Printf( "ragdoll: %d limb pairs touching at death don't collide\n", filtered );
 }
 
 // shots and blasts from just before it died: they're what killed it
@@ -571,7 +642,8 @@ static qboolean CL_Ragdoll_Build( cl_ragdoll_t *r, const studiohdr_t *hdr )
 	Phys_StudioRestBones( hdr, rest );
 
 	const float dt = r->pose_time - r->prev_time;
-	const int group = -( 1 + (int)( r - clrd.slots ));
+	rd_proxy_t proxies[RD_MAX_BODIES];
+	int body_parent[RD_MAX_BODIES];
 
 	// a body for each hitbox, where its bone is
 	r->numbodies = 0;
@@ -595,7 +667,7 @@ static qboolean CL_Ragdoll_Build( cl_ragdoll_t *r, const studiohdr_t *hdr )
 		CL_Ragdoll_Velocity( r->prev[i], r->pose[i], dt, &def.linearVelocity, &def.angularVelocity );
 
 		const b3BodyId body = b3CreateBody( Phys_WorldId( pw ), &def );
-		CL_Ragdoll_Shape( body, &boxes[bone_box[i]], group );
+		CL_Ragdoll_Shape( body, &boxes[bone_box[i]], &proxies[r->numbodies] );
 
 		r->bone_body[i] = r->numbodies;
 		r->body_bone[r->numbodies] = i;
@@ -617,8 +689,13 @@ static qboolean CL_Ragdoll_Build( cl_ragdoll_t *r, const studiohdr_t *hdr )
 			}
 		}
 
+		body_parent[n] = parent;
 		CL_Ragdoll_Joint( r, hdr, rest, parent, n, &boxes[bone_box[r->body_bone[n]]] );
 	}
+
+	// the limbs collide with each other, except the ones already touching as it dies
+	body_parent[0] = -1;
+	CL_Ragdoll_SelfCollision( r, proxies, body_parent );
 
 	// the bones without a body (fingers, the root) ride along with their nearest ancestor's
 	for( int i = 0; i < r->numbones; i++ )
@@ -1017,6 +1094,7 @@ void CL_Ragdoll_Init( poolhandle_t pool )
 	Cvar_RegisterVariable( &cl_ragdolls );
 	Cvar_RegisterVariable( &cl_ragdoll_max );
 	Cvar_RegisterVariable( &cl_ragdoll_delay );
+	Cvar_RegisterVariable( &cl_ragdoll_stiffness );
 	clrd.slots = Mem_Calloc( pool, sizeof( *clrd.slots ) * RD_MAX_SLOTS );
 }
 
