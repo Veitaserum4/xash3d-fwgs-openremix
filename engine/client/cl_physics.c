@@ -598,3 +598,10 @@ void CL_Physics_Shutdown( void )
 		Mem_FreePool( &clphys.pool );
 	memset( &clphys, 0, sizeof( clphys ));
 }
+
+// for perf_log
+void CL_Physics_Counts( int *bodies, int *awake )
+{
+	*bodies = clphys.num_bodies;
+	*awake = clphys.world ? b3World_GetAwakeBodyCount( Phys_WorldId( clphys.world )) : 0;
+}

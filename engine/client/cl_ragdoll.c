@@ -34,6 +34,7 @@ corpse coming back into view.
 static CVAR_DEFINE_AUTO( cl_ragdolls, "1", FCVAR_ARCHIVE, "dying characters go limp and fall with Box3D physics" );
 static CVAR_DEFINE_AUTO( cl_ragdoll_max, "16", FCVAR_ARCHIVE, "most ragdolls that can move at once; past it the oldest resting one freezes where it lies" );
 static CVAR_DEFINE_AUTO( cl_ragdoll_delay, "0", FCVAR_ARCHIVE, "seconds of the death animation played before going limp" );
+static CVAR_DEFINE_AUTO( cl_ragdoll_exclude, "nihilanth", FCVAR_ARCHIVE, "models that keep their death animation (bosses whose death is a show): names or parts of names, separated by spaces or commas" );
 static CVAR_DEFINE_AUTO( cl_ragdoll_stiffness, "1", FCVAR_ARCHIVE, "how stiffly ragdolls' joints bend: 0 is limp, 1 the default, higher stiffer" );
 
 #define RD_MAX_SLOTS      64
@@ -258,6 +259,31 @@ BUILDING
 
 ==============================================================================
 */
+// a model in cl_ragdoll_exclude
+static qboolean CL_Ragdoll_Excluded( const model_t *model )
+{
+	const char *list = cl_ragdoll_exclude.string;
+	char word[64];
+
+	while( *list )
+	{
+		int len = 0;
+
+		while( *list == ' ' || *list == ',' || *list == ';' )
+			list++;
+		while( *list && *list != ' ' && *list != ',' && *list != ';' && len < (int)sizeof( word ) - 1 )
+			word[len++] = *list++;
+		while( *list && *list != ' ' && *list != ',' && *list != ';' )
+			list++; // too long: cut
+
+		word[len] = '\0';
+		if( len && Q_stristr( model->name, word ))
+			return true;
+	}
+
+	return false;
+}
+
 static qboolean CL_Ragdoll_IsDeath( const cl_entity_t *ent, const studiohdr_t *hdr )
 {
 	const int seq = ent->curstate.sequence;
@@ -852,6 +878,10 @@ qboolean CL_Ragdoll_StudioPose( cl_entity_t *ent, const studiohdr_t *hdr, matrix
 	if( !r && ent->curstate.framerate == 0.0f && ent->curstate.frame == 0.0f )
 		return false;
 
+	// a boss whose death is its own show
+	if( !r && CL_Ragdoll_Excluded( ent->model ))
+		return false;
+
 	if( !r )
 	{
 		r = CL_Ragdoll_Adopt( ent, bones );
@@ -1095,6 +1125,7 @@ void CL_Ragdoll_Init( poolhandle_t pool )
 	Cvar_RegisterVariable( &cl_ragdoll_max );
 	Cvar_RegisterVariable( &cl_ragdoll_delay );
 	Cvar_RegisterVariable( &cl_ragdoll_stiffness );
+	Cvar_RegisterVariable( &cl_ragdoll_exclude );
 	clrd.slots = Mem_Calloc( pool, sizeof( *clrd.slots ) * RD_MAX_SLOTS );
 }
 

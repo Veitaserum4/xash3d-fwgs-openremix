@@ -14,6 +14,7 @@ GNU General Public License for more details.
 */
 
 #include "common.h"
+#include "perflog.h"
 #include "client.h"
 #include "net_encode.h"
 #include "entity_types.h"
@@ -928,12 +929,16 @@ CL_AddVisibleEntity
 all the visible entities should pass this filter
 =============
 */
+int cl_perf_visible; // entities given to the renderer this frame, for perf_log
+
 qboolean CL_AddVisibleEntity( cl_entity_t *ent, int entityType )
 {
 	qboolean draw_player = true;
 
 	if( !ent || !ent->model )
 		return false;
+
+	cl_perf_visible++;
 
 	// don't add the player in firstperson mode
 	if( RP_LOCALCLIENT( ent ))
@@ -1320,8 +1325,12 @@ void CL_EmitEntities( void )
 	clgame.dllFuncs.pfnCreateEntities();
 
 	// step the physics, then the temp entities it moves
+	double perf = Perf_Start();
 	CL_Physics_Frame ();
+	Perf_Stop( PERF_PHYSICS, perf );
+	perf = Perf_Start();
 	CL_TempEntUpdate ();
+	Perf_Stop( PERF_TEMPENTS, perf );
 
 	// fire events (client and server)
 	CL_FireEvents ();

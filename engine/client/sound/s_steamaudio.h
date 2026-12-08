@@ -44,6 +44,7 @@ void S_RT_Update( void );
 void S_RT_BeginBlock( void );
 void S_RT_ProcessChannel( const channel_t *ch, s_rt_mode_t mode, const portable_samplepair_t *buf, int num_samples );
 void S_RT_EndBlock( portable_samplepair_t *dst, int num_samples );
+void S_RT_Stats( int *sources, int *refl_ms );
 
 #else // !XASH_STEAMAUDIO
 
@@ -57,6 +58,7 @@ static inline void S_RT_Update( void ) { }
 static inline void S_RT_BeginBlock( void ) { }
 static inline void S_RT_ProcessChannel( const channel_t *ch, s_rt_mode_t mode, const portable_samplepair_t *buf, int num_samples ) { }
 static inline void S_RT_EndBlock( portable_samplepair_t *dst, int num_samples ) { }
+static inline void S_RT_Stats( int *sources, int *refl_ms ) { *sources = *refl_ms = 0; }
 
 #endif // !XASH_STEAMAUDIO
 

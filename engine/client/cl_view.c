@@ -14,6 +14,7 @@ GNU General Public License for more details.
 */
 
 #include "common.h"
+#include "perflog.h"
 #include "client.h"
 #include "const.h"
 #include "entity_types.h"
@@ -348,7 +349,9 @@ qboolean V_PreRender( void )
 
 	V_CheckGamma();
 
+	double perf = Perf_Start();
 	ref.dllFuncs.R_BeginFrame( !cl.paused && ( cls.state == ca_active ));
+	Perf_Stop( PERF_BEGIN_FRAME, perf );
 
 	GL_UpdateSwapInterval( );
 
@@ -406,7 +409,9 @@ void V_RenderView( void )
 
 	do
 	{
+		double perf = Perf_Start();
 		clgame.dllFuncs.pfnCalcRefdef( &rp );
+		Perf_Stop( PERF_CALC_REFDEF, perf );
 
 		// client dll may replace viewmodel in pfnCalcRefdef, so set animtime again
 		// V_SetupViewModel did it only for the model known before this call
@@ -422,7 +427,9 @@ void V_RenderView( void )
 			ref.dllFuncs.R_ClearScreen();
 		}
 
+		perf = Perf_Start();
 		GL_RenderFrame( &rvp );
+		Perf_Stop( PERF_SCENE, perf );
 		S_UpdateFrame( &rvp );
 		viewnum++;
 
@@ -540,8 +547,10 @@ void V_PostRender( void )
 	if( cls.state == ca_active && cls.signon == SIGNONS && cls.scrshot_action != scrshot_mapshot )
 	{
 		SCR_TileClear();
+		double perf = Perf_Start();
 		CL_DrawHUD( CL_ACTIVE );
 		VGui_Paint();
+		Perf_Stop( PERF_HUD, perf );
 	}
 
 	switch( cls.scrshot_action )
@@ -582,7 +591,9 @@ void V_PostRender( void )
 	SCR_MakeScreenShot();
 	ref.dllFuncs.R_AllowFog( true );
 	Platform_SetTimer( 0.0f );
+	double perf = Perf_Start();
 	ref.dllFuncs.R_EndFrame();
+	Perf_Stop( PERF_PRESENT, perf );
 
 	V_CheckGammaEnd();
 }

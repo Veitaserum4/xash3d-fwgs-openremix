@@ -1586,3 +1586,10 @@ void S_RT_Shutdown( void )
 }
 
 #endif // XASH_STEAMAUDIO
+
+// for perf_log
+void S_RT_Stats( int *sources, int *refl_ms )
+{
+	*sources = rt.loaded ? rt.snapshot.num_sources : 0;
+	*refl_ms = rt.loaded ? S_RT_AtomicGet( &rt.refl_time_us ) / 1000 : 0;
+}

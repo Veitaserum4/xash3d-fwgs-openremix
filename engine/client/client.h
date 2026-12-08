@@ -1154,6 +1154,14 @@ int CL_Ragdoll_Count( int *active );
 void CL_Ragdoll_RecordShot( const vec3_t start, const vec3_t end );
 void CL_Ragdoll_RecordBlast( const vec3_t origin, float radius );
 float CL_Ragdoll_BulletImpulse( void );
+void CL_Physics_Counts( int *bodies, int *awake );
+
+// perf_log counts
+extern int cl_perf_visible;
+int CL_ParticleCount( void );
+int CL_TempEntCount( void );
+int CL_DlightCount( void );
+int S_PlayingChannels( void );
 void CL_InitViewBeams( void );
 void CL_ClearViewBeams( void );
 void CL_FreeViewBeams( void );

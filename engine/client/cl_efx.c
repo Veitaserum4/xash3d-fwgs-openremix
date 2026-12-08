@@ -2175,3 +2175,15 @@ void CL_ThinkParticle( double frametime, particle_t *p )
 		break;
 	}
 }
+
+// for perf_log
+int CL_ParticleCount( void )
+{
+	int count = 0;
+
+	for( const particle_t *p = cl_active_particles; p; p = p->next )
+		count++;
+	for( const particle_t *p = cl_active_tracers; p; p = p->next )
+		count++;
+	return count;
+}

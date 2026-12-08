@@ -14,6 +14,7 @@ GNU General Public License for more details.
 */
 
 #include "common.h"
+#include "perflog.h"
 #include "sound.h"
 #include "client.h"
 #include "con_nprint.h"
@@ -1651,7 +1652,9 @@ void SND_UpdateSound( void )
 	S_SpatializeRawChannels();
 
 	// occlusion, the reflection thread's inputs, brush entities that moved
+	double perf = Perf_Start();
 	S_RT_Update();
+	Perf_Stop( PERF_SOUND_RT, perf );
 
 	// debugging output
 	if( s_show.value != 0.0f )
@@ -1688,7 +1691,9 @@ void SND_UpdateSound( void )
 	S_StreamBackgroundTrack ();
 
 	// mix some sound
+	perf = Perf_Start();
 	S_UpdateChannels ();
+	Perf_Stop( PERF_SOUND_MIX, perf );
 }
 
 /*
@@ -2087,4 +2092,15 @@ void S_Shutdown( void )
 
 	SNDDMA_Shutdown ();
 	Mem_FreePool( &sndpool );
+}
+
+// for perf_log
+int S_PlayingChannels( void )
+{
+	int count = 0;
+
+	for( int i = 0; i < snd.total_channels; i++ )
+		if( snd.channels[i].sfx )
+			count++;
+	return count;
 }

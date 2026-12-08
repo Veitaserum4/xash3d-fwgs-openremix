@@ -174,12 +174,17 @@ Your own sounds (weapons, footsteps) stay centred as in Half-Life, but the room 
 | `cl_ragdolls` | 1 | Characters playing a death animation go limp: monsters, and players in multiplayer and Counter-Strike |
 | `cl_ragdoll_max` | 16 | Most ragdolls moving at once; past it the oldest resting one freezes where it lies |
 | `cl_ragdoll_delay` | 0 | Seconds of the death animation played before going limp |
+| `cl_ragdoll_exclude` | nihilanth | Models that keep their death animation: names or parts of names, separated by spaces or commas |
 | `cl_ragdoll_stiffness` | 1 | How stiffly the joints bend: 0 is limp, higher stiffer (applies to new ragdolls) |
 | `cl_phys_debug` | 0 | 1 shows body counts and step time; 2 and 3 also print them to the console |
 | `sv_phys_debug` | 0 | Print the server's gibs to the console |
 | `phys_test` | | Console command: throw debris (`phys_test models/woodgibs.mdl 12`) or casings (`phys_test shell`) in front of you |
 
 Corpses that the level designer placed already dead keep their pose. A ragdoll's limbs collide with each other, except pairs already touching when it dies. Ragdolls are built from each model's hitboxes, so any model with a skeleton and hitboxes works, including custom ones.
+
+### Performance log
+
+`perf_log 1` appends to `perflog.txt` in the game's folder (`cstrike/perflog.txt` for Counter-Strike): a line every second with the frame rate, how long each part of a frame took (average/worst ms: server, client game code, network, entities, physics, temp entities, rendering, HUD, waiting on the GPU, Steam Audio, mixing) and how much of everything there was (entities, temp entities, particles, lights, physics bodies, ragdolls, sounds, Steam Audio sources, network bytes, players). Every frame slower than `perf_log_spike` ms (40) gets its own line with that frame's times, up to five a second. Lines start with the time of day, so you can match them to when the game slowed down. `perf_log 0` stops it.
 
 Until you save a profile in the overlay, OpenRemix starts with Xash3D's look: DLSS Balanced, 8 bounces, exposure 0.53, bloom 0.11 (spread 0.43), ORCA on, and contrast before tonemapping at 1.41. A saved profile (`openremix/profiles/`) replaces these.
 

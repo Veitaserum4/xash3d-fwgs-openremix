@@ -25,6 +25,7 @@ GNU General Public License for more details.
 #include <emscripten/emscripten.h>
 #endif
 #include "common.h"
+#include "perflog.h"
 #include "base_cmd.h"
 #include "client.h"
 #include "server.h"
@@ -664,19 +665,26 @@ void Host_Frame( double time )
 
 	double t1 = Platform_DoubleTime();
 
+	Perf_BeginFrame();
+
 	if( host.framecount == 0 )
 		Con_DPrintf( "Time to first frame: %.3f seconds\n", t1 - host.starttime );
 
+	double perf = Perf_Start();
 	Host_InputFrame ();  // input frame
+	Perf_Stop( PERF_INPUT, perf );
 	Host_ClientBegin (); // begin client
 	Host_GetCommands (); // dedicated in
+	perf = Perf_Start();
 	Host_ServerFrame (); // server frame
+	Perf_Stop( PERF_SERVER, perf );
 	Host_ClientFrame (); // client frame
 	HTTP_Run();			 // both server and client
 	XRcon_Frame();
 
 	host.framecount++;
 	host.pureframetime = Platform_DoubleTime() - t1;
+	Perf_EndFrame();
 }
 
 /*
@@ -1227,6 +1235,7 @@ int EXPORT Host_Main( int argc, char **argv, const char *progname, int bChangeGa
 	Cvar_RegisterVariable( &host_limitlocal );
 	Cvar_RegisterVariable( &con_gamemaps );
 	Cvar_RegisterVariable( &sys_timescale );
+	Perf_Init();
 	Cvar_RegisterVariable( &sv_hibernate_when_empty );
 	Cvar_RegisterVariable( &sv_hibernate_when_empty_include_bots );
 	Cvar_RegisterVariable( &sv_hibernate_when_empty_sleep );
@@ -1417,6 +1426,7 @@ void Host_ShutdownWithReason( const char *reason )
 	XRcon_Shutdown();
 	NET_Shutdown();
 	HTTP_Shutdown();
+	Perf_Shutdown();
 	Host_FreeCommon();
 	Platform_Shutdown();
 

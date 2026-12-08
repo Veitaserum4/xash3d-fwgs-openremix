@@ -3052,3 +3052,26 @@ void CL_ClearEffects( void )
 	CL_ClearParticles ();
 	CL_ClearLightStyles ();
 }
+
+// for perf_log
+int CL_TempEntCount( void )
+{
+	int count = 0;
+
+	for( const TEMPENTITY *p = cl_active_tents; p; p = p->next )
+		count++;
+	return count;
+}
+
+int CL_DlightCount( void )
+{
+	int count = 0;
+
+	for( int i = 0; i < MAX_DLIGHTS; i++ )
+		if( cl_dlights[i].die > cl.time && cl_dlights[i].radius > 0.0f )
+			count++;
+	for( int i = 0; i < MAX_ELIGHTS; i++ )
+		if( cl_elights[i].die > cl.time && cl_elights[i].radius > 0.0f )
+			count++;
+	return count;
+}

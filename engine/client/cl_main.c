@@ -15,6 +15,7 @@ GNU General Public License for more details.
 
 #include <inttypes.h>
 #include "common.h"
+#include "perflog.h"
 #include "client.h"
 #include "net_encode.h"
 #include "cl_tent.h"
@@ -4032,6 +4033,38 @@ void Host_ClientBegin( void )
 	SteamBroker_Frame();
 }
 
+// what there was this frame, for perf_log
+static void CL_PerfCounters( void )
+{
+	static size_t last_in, last_out;
+	int bodies, awake, moving, sources, refl_ms, players = 0;
+
+	CL_Physics_Counts( &bodies, &awake );
+	S_RT_Stats( &sources, &refl_ms );
+
+	for( int i = 0; i < cl.maxclients && i < MAX_CLIENTS; i++ )
+		if( cl.players[i].name[0] )
+			players++;
+
+	Perf_Count( PERF_N_ENTITIES, cls.state == ca_active ? cl.frames[cl.parsecountmod].num_entities : 0 );
+	Perf_Count( PERF_N_VISIBLE, cl_perf_visible );
+	Perf_Count( PERF_N_TEMPENTS, CL_TempEntCount( ));
+	Perf_Count( PERF_N_PARTICLES, CL_ParticleCount( ));
+	Perf_Count( PERF_N_DLIGHTS, CL_DlightCount( ));
+	Perf_Count( PERF_N_PHYS_BODIES, bodies );
+	Perf_Count( PERF_N_PHYS_AWAKE, awake );
+	Perf_Count( PERF_N_RAGDOLLS, CL_Ragdoll_Count( &moving ));
+	Perf_Count( PERF_N_CHANNELS, S_PlayingChannels( ));
+	Perf_Count( PERF_N_RT_SOURCES, sources );
+	Perf_Count( PERF_N_RT_REFL_MS, refl_ms );
+	Perf_Count( PERF_N_NET_IN, last_in && cls.netchan.total_received >= last_in ? (int)( cls.netchan.total_received - last_in ) : 0 );
+	Perf_Count( PERF_N_NET_OUT, last_out && cls.netchan.total_sended >= last_out ? (int)( cls.netchan.total_sended - last_out ) : 0 );
+	Perf_Count( PERF_N_PLAYERS, players );
+
+	last_in = cls.netchan.total_received;
+	last_out = cls.netchan.total_sended;
+}
+
 /*
 ==================
 Host_ClientFrame
@@ -4049,23 +4082,31 @@ void Host_ClientFrame( void )
 	// the incoming messages have been read
 	if( !SV_Active( )) CL_SendCommand ();
 
+	double perf = Perf_Start();
 	clgame.dllFuncs.pfnFrame( host.frametime );
+	Perf_Stop( PERF_CLIENT_DLL, perf );
 
 	// remember last received framenum
 	CL_SetLastUpdate ();
 
 	// read updates from server
+	perf = Perf_Start();
 	CL_ReadPackets ();
+	Perf_Stop( PERF_PACKETS, perf );
 
 	// do prediction again in case we got
 	// a new portion updates from server
+	perf = Perf_Start();
 	CL_RedoPrediction ();
+	Perf_Stop( PERF_PREDICT, perf );
 
 	// update voice
 	Voice_Idle( host.frametime );
 
 	// emit visible entities
+	perf = Perf_Start();
 	CL_EmitEntities ();
+	Perf_Stop( PERF_ENTITIES, perf );
 
 	// in case we lost connection
 	CL_CheckForResend ();
@@ -4086,13 +4127,19 @@ void Host_ClientFrame( void )
 	SCR_UpdateScreen ();
 
 	// update audio
+	perf = Perf_Start();
 	SND_UpdateSound ();
+	Perf_Stop( PERF_SOUND, perf );
 
 	// play avi-files
 	SCR_RunCinematic ();
 
 	// adjust client time
 	CL_AdjustClock ();
+
+	if( perf_active )
+		CL_PerfCounters();
+	cl_perf_visible = 0;
 }
 
 //============================================================================
