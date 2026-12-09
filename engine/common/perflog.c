@@ -31,8 +31,17 @@ qboolean perf_active;
 
 static const char *perf_section_names[PERF_SECTIONS] =
 {
-	"input", "server", "cl_dll", "packets", "predict", "entities", "physics", "tempents",
-	"begin", "refdef", "scene", "hud", "present", "sound", "sound_rt", "sound_mix",
+	"input", "server", "cl_begin", "cl_dll", "packets", "predict", "entities", "physics", "tempents",
+	"begin", "refdef", "scene", "r_world", "r_studio", "r_skin", "r_submit", "r_sprites", "r_effects", "r_lights", "r_particles", "hud", "present", "sound", "sound_rt", "sound_commit", "sound_direct", "sound_mix", "sound_extra",
+};
+
+// the parts that aren't inside another: what they leave of a frame's work is "other"
+static const qboolean perf_section_top[PERF_SECTIONS] =
+{
+	[PERF_INPUT] = true, [PERF_SERVER] = true, [PERF_CLIENT_BEGIN] = true, [PERF_CLIENT_DLL] = true,
+	[PERF_PACKETS] = true, [PERF_PREDICT] = true, [PERF_ENTITIES] = true, [PERF_BEGIN_FRAME] = true,
+	[PERF_CALC_REFDEF] = true, [PERF_SCENE] = true, [PERF_HUD] = true, [PERF_PRESENT] = true,
+	[PERF_SOUND] = true, [PERF_SOUND_EXTRA] = true,
 };
 
 static const struct
@@ -42,8 +51,9 @@ static const struct
 } perf_counter_info[PERF_COUNTERS] =
 {
 	{ "ents" }, { "visible" }, { "tempents" }, { "particles" }, { "dlights" },
-	{ "phys" }, { "awake" }, { "ragdolls" }, { "sounds" }, { "rt_sources" }, { "rt_refl_ms" },
+	{ "phys" }, { "awake" }, { "ragdolls" }, { "sounds" }, { "rt_sources" }, { "rt_refl_ms" }, { "rt_reverbs" },
 	{ "net_in_B", true }, { "net_out_B", true }, { "players" },
+	{ "models" }, { "meshes" }, { "new_meshes", true },
 };
 
 static struct
@@ -62,6 +72,7 @@ static struct
 	double  interval_sum, interval_max;
 	double  work_sum, work_max;
 	double  sum[PERF_SECTIONS], max[PERF_SECTIONS];
+	double  other_sum, other_max;
 	int     counters[PERF_COUNTERS];
 	int     spikes;
 	int     spikes_dropped;
@@ -96,7 +107,7 @@ static void Perf_Open( void )
 	FS_Printf( perf.file, "\n==== perf_log started %s, game %s, renderer %s, spikes over %g ms\n", when, GI->gamefolder,
 		Cvar_VariableString( "r_refdll_loaded" ), perf_log_spike.value );
 	FS_Printf( perf.file, "==== per second: fps, frame = time between frames (avg/max ms), work = time spent on a frame (avg/max), then each part's avg/max ms, then the most of everything (net: bytes in the second)\n" );
-	FS_Printf( perf.file, "==== parts: input server cl_dll packets predict entities(physics tempents) begin refdef scene hud present sound(sound_rt sound_mix); scene is the renderer and the game's model drawing, present is waiting on the GPU\n" );
+	FS_Printf( perf.file, "==== parts: input server cl_begin cl_dll packets predict entities(physics tempents) begin refdef scene(r_world r_studio(r_skin r_submit) r_sprites r_effects r_lights r_particles); r_effects is the game's own 3D triangles, r_particles beams, particles and tracers hud present sound(sound_rt(sound_commit sound_direct) sound_mix) sound_extra, other = the rest of the work (2D, console, menus); scene is the renderer and the game's model drawing, present is waiting on the GPU\n" );
 	FS_Flush( perf.file );
 
 	Con_Printf( "perf_log: writing to perflog.txt\n" );
@@ -105,6 +116,7 @@ static void Perf_Open( void )
 	memset( perf.counters, 0, sizeof( perf.counters ));
 	perf.spikes = perf.spikes_dropped = 0;
 	perf.second_start = perf.last_end = Platform_DoubleTime();
+	perf.other_sum = perf.other_max = 0.0;
 	perf.frames = 0;
 	perf.interval_sum = perf.interval_max = perf.work_sum = perf.work_max = 0.0;
 }
@@ -133,6 +145,12 @@ void Perf_Count( perf_counter_t counter, int value )
 		perf.count[counter] = value;
 }
 
+void Perf_Add( perf_counter_t counter, int amount )
+{
+	if( perf_active && counter >= 0 && counter < PERF_COUNTERS )
+		perf.count[counter] += amount;
+}
+
 static void Perf_WriteSecond( double now )
 {
 	char line[2048], when[16];
@@ -156,7 +174,7 @@ static void Perf_WriteSecond( double now )
 		len += Q_snprintf( line + len, sizeof( line ) - len, " %s %.1f/%.1f", perf_section_names[i], avg, max );
 	}
 
-	len += Q_snprintf( line + len, sizeof( line ) - len, " |" );
+	len += Q_snprintf( line + len, sizeof( line ) - len, " other %.1f/%.1f |", perf.other_sum * 1000.0 / perf.frames, perf.other_max * 1000.0 );
 	for( int i = 0; i < PERF_COUNTERS && len < sizeof( line ); i++ )
 		len += Q_snprintf( line + len, sizeof( line ) - len, " %s %d", perf_counter_info[i].name, perf.counters[i] );
 
@@ -167,7 +185,7 @@ static void Perf_WriteSecond( double now )
 	FS_Flush( perf.file );
 }
 
-static void Perf_WriteSpike( double interval, double work )
+static void Perf_WriteSpike( double interval, double work, double other )
 {
 	char line[1536], when[16];
 	size_t len = 0;
@@ -183,7 +201,7 @@ static void Perf_WriteSpike( double interval, double work )
 		len += Q_snprintf( line + len, sizeof( line ) - len, " %s %.1f", perf_section_names[i], perf.frame[i] * 1000.0 );
 	}
 
-	len += Q_snprintf( line + len, sizeof( line ) - len, " |" );
+	len += Q_snprintf( line + len, sizeof( line ) - len, " other %.1f |", other * 1000.0 );
 	for( int i = 0; i < PERF_COUNTERS && len < sizeof( line ); i++ )
 		len += Q_snprintf( line + len, sizeof( line ) - len, " %s %d", perf_counter_info[i].name, perf.count[i] );
 
@@ -221,11 +239,17 @@ void Perf_EndFrame( void )
 	perf.work_sum += work;
 	perf.work_max = Q_max( perf.work_max, work );
 
+	double other = work;
 	for( int i = 0; i < PERF_SECTIONS; i++ )
 	{
 		perf.sum[i] += perf.frame[i];
 		perf.max[i] = Q_max( perf.max[i], perf.frame[i] );
+		if( perf_section_top[i] )
+			other -= perf.frame[i];
 	}
+	other = Q_max( 0.0, other );
+	perf.other_sum += other;
+	perf.other_max = Q_max( perf.other_max, other );
 
 	for( int i = 0; i < PERF_COUNTERS; i++ )
 	{
@@ -238,7 +262,7 @@ void Perf_EndFrame( void )
 	{
 		if( perf.spikes < 5 )
 		{
-			Perf_WriteSpike( interval, work );
+			Perf_WriteSpike( interval, work, other );
 			perf.spikes++;
 		}
 		else perf.spikes_dropped++;
@@ -251,6 +275,7 @@ void Perf_EndFrame( void )
 		perf.second_start = now;
 		perf.frames = 0;
 		perf.interval_sum = perf.interval_max = perf.work_sum = perf.work_max = 0.0;
+		perf.other_sum = perf.other_max = 0.0;
 		memset( perf.sum, 0, sizeof( perf.sum ));
 		memset( perf.max, 0, sizeof( perf.max ));
 		memset( perf.counters, 0, sizeof( perf.counters ));

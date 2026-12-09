@@ -31,6 +31,7 @@ Releases of Xash3D FWGS + OpenRemix. Download them from the [releases page](http
 - **Alt+X opens the OpenRemix overlay** as well as closing it.
 - **The mouse stays captured in Counter-Strike,** so you can look around.
 - **Muzzle flashes no longer linger on the gun or stack up** after shooting.
+- **Better frame rate on busy servers.** Player and monster models were rebuilt from scratch every frame instead of being updated, and the old copies piled up for as long as you played. With many players this cost a lot of frame rate.
 
 ### Known issues
 - On Linux, the included XashMod mod (extra lights and material settings) is not loaded yet.

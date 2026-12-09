@@ -20,6 +20,7 @@ GNU General Public License for more details.
 #include "platform/platform.h"
 #include "vid_common.h"
 #include "imagelib.h"
+#include "perflog.h"
 
 struct ref_state_s ref;
 
@@ -319,6 +320,23 @@ static qboolean R_Init_Video_( ref_graphic_apis_t type )
 }
 
 
+static double Ref_PerfStart( void )
+{
+	return Perf_Start();
+}
+
+static void Ref_PerfStop( ref_perf_part_t part, double start )
+{
+	if( part >= 0 && part < REF_PERF_PARTS )
+		Perf_Stop( PERF_R_WORLD + part, start );
+}
+
+static void Ref_PerfAdd( ref_perf_counter_t counter, int amount )
+{
+	if( counter >= 0 && counter < REF_PERF_COUNTERS )
+		Perf_Add( PERF_N_MODELS + counter, amount );
+}
+
 static const ref_api_t gEngfuncs =
 {
 	pfnEngineGetParm,
@@ -451,6 +469,10 @@ static const ref_api_t gEngfuncs =
 	R_GetSpriteFrame,
 
 	CL_Ragdoll_StudioPose,
+
+	Ref_PerfStart,
+	Ref_PerfStop,
+	Ref_PerfAdd,
 };
 
 static void R_UnloadProgs( void )

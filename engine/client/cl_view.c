@@ -585,7 +585,9 @@ void V_PostRender( void )
 		OSK_Draw();
 		Platform_DrawCursor();
 
+		double perf_extra = Perf_Start();
 		S_ExtraUpdate();
+		Perf_Stop( PERF_SOUND_EXTRA, perf_extra );
 	}
 
 	SCR_MakeScreenShot();

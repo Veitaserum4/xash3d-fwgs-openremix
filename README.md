@@ -155,6 +155,7 @@ Material settings (glass, glow, XashRT) take effect on the next map load.
 | `s_rt_quality` | 1 | Reverb quality: 0 low, 1 medium, 2 high (rays, bounces, echo length) |
 | `s_rt_reverb_gain` | 1 | Level of the traced reverb |
 | `s_rt_reverb_lowcut` | 25 | High-pass on the reverb in Hz, so gunfire doesn't boom; 0 is off |
+| `s_rt_reverb_sources` | 8 | Most sounds with their own ray-traced reverb at once; the loudest win and the rest play dry. Each one costs CPU in busy fights; 0 is no limit |
 | `s_rt_debug` | 0 | Show the scene, the sources Steam Audio simulates and how occluded each one is |
 | `s_rt_materials` | | Console command: the acoustic material of each texture in the map |
 
@@ -184,7 +185,7 @@ Corpses that the level designer placed already dead keep their pose. A ragdoll's
 
 ### Performance log
 
-`perf_log 1` appends to `perflog.txt` in the game's folder (`cstrike/perflog.txt` for Counter-Strike): a line every second with the frame rate, how long each part of a frame took (average/worst ms: server, client game code, network, entities, physics, temp entities, rendering, HUD, waiting on the GPU, Steam Audio, mixing) and how much of everything there was (entities, temp entities, particles, lights, physics bodies, ragdolls, sounds, Steam Audio sources, network bytes, players). Every frame slower than `perf_log_spike` ms (40) gets its own line with that frame's times, up to five a second. Lines start with the time of day, so you can match them to when the game slowed down. `perf_log 0` stops it.
+`perf_log 1` appends to `perflog.txt` in the game's folder (`cstrike/perflog.txt` for Counter-Strike): a line every second with the frame rate, how long each part of a frame took (average/worst ms: server, the user command and prediction, client game code, network, entities, physics, temp entities, rendering (split into world, models, sprites, the game's own effects, beams and particles, lights), HUD, waiting on the GPU, Steam Audio (with its scene commits and occlusion rays), mixing, and "other" for whatever is left) and how much of everything there was (entities, temp entities, particles, lights, physics bodies, ragdolls, sounds, Steam Audio sources and convolved reverbs, network bytes, players, models and meshes drawn and how many meshes were built anew). Every frame slower than `perf_log_spike` ms (40) gets its own line with that frame's times, up to five a second. Lines start with the time of day, so you can match them to when the game slowed down. `perf_log 0` stops it.
 
 Until you save a profile in the overlay, OpenRemix starts with Xash3D's look: DLSS Balanced, 8 bounces, exposure 0.53, bloom 0.11 (spread 0.43), ORCA on, and contrast before tonemapping at 1.41. A saved profile (`openremix/profiles/`) replaces these.
 

@@ -840,6 +840,9 @@ void R_RenderScene( void )
 	// Setup camera basis using GoldSrc coordinates
 	R_SetupCamera( &RI.rvp );
 
+	// perf_log: each part's time
+	double perf = gEngfuncs.Perf_Start();
+
 	// Draw static world mesh
 	R_BSP_DrawWorld();
 	R_Sky_Draw();
@@ -863,13 +866,16 @@ void R_RenderScene( void )
 	R_BSP_DrawEntities();
 	R_Shafts_Submit();
 	R_Bake_Frame();
+	gEngfuncs.Perf_Stop( REF_PERF_WORLD, perf );
 
 	// Draw 3D normal triangles from client DLL (world-space resonance cascade effects, beams)
+	perf = gEngfuncs.Perf_Start();
 	if( FBitSet( RI.rvp.flags, RF_DRAW_WORLD ) && gEngfuncs.pfnDrawNormalTriangles )
 	{
 		gEngfuncs.pfnDrawNormalTriangles();
 		R_UI_TriFlush();
 	}
+	gEngfuncs.Perf_Stop( REF_PERF_EFFECTS, perf );
 
 	// Draw studio models and sprites queued for this frame
 	for( uint32_t i = 0; i < g_bspState.num_solid_entities; i++ )
@@ -878,13 +884,16 @@ void R_RenderScene( void )
 		if( !e || !e->model )
 			continue;
 
+		perf = gEngfuncs.Perf_Start();
 		if( e->model->type == mod_studio )
 		{
 			R_DrawStudioModel( e );
+			gEngfuncs.Perf_Stop( REF_PERF_STUDIO, perf );
 		}
 		else if( e->model->type == mod_sprite )
 		{
 			R_DrawSpriteModel( e );
+			gEngfuncs.Perf_Stop( REF_PERF_SPRITES, perf );
 		}
 	}
 
@@ -894,30 +903,38 @@ void R_RenderScene( void )
 		if( !e || !e->model )
 			continue;
 
+		perf = gEngfuncs.Perf_Start();
 		if( e->model->type == mod_studio )
 		{
 			R_DrawStudioModel( e );
+			gEngfuncs.Perf_Stop( REF_PERF_STUDIO, perf );
 		}
 		else if( e->model->type == mod_sprite )
 		{
 			R_DrawSpriteModel( e );
+			gEngfuncs.Perf_Stop( REF_PERF_SPRITES, perf );
 		}
 	}
 
 	// Draw 3D transparent triangles from client DLL (shockwaves, energy rings, custom client effects)
+	perf = gEngfuncs.Perf_Start();
 	if( FBitSet( RI.rvp.flags, RF_DRAW_WORLD ) && gEngfuncs.pfnDrawTransparentTriangles )
 	{
 		gEngfuncs.pfnDrawTransparentTriangles();
 		R_UI_TriFlush();
 	}
+	gEngfuncs.Perf_Stop( REF_PERF_EFFECTS, perf );
 
 	// Draw local player viewmodel
+	perf = gEngfuncs.Perf_Start();
 	R_DrawViewModel();
 
 	// Local player's body, visible only in reflections
 	R_DrawPlayerBody();
+	gEngfuncs.Perf_Stop( REF_PERF_STUDIO, perf );
 
 	// Draw particle systems, beams, and special effects
+	perf = gEngfuncs.Perf_Start();
 	if( gEngfuncs.CL_DrawEFX )
 	{
 		gEngfuncs.CL_DrawEFX( (float)tr.frametime, false );
@@ -928,12 +945,15 @@ void R_RenderScene( void )
 
 	// Final flush for any remaining 3D TriAPI geometry
 	R_UI_TriFlush();
+	gEngfuncs.Perf_Stop( REF_PERF_PARTICLES, perf );
 
 	// Submit static map lights, sun, and dynamic lights (flashlight, explosions)
+	perf = gEngfuncs.Perf_Start();
 	R_Lights_DrawFrame();
 
 	// XashRT map additions: mirrors, props and hand-placed lights
 	R_XRT_DrawScene();
+	gEngfuncs.Perf_Stop( REF_PERF_LIGHTS, perf );
 }
 
 void R_Set2DMode( qboolean enable )

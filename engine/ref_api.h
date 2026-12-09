@@ -85,6 +85,8 @@ GNU General Public License for more details.
 //     before skinning or lighting them; the engine may replace them in place (and returns true).
 //     With bones NULL it only tells whether the entity is a ragdoll, whose bones can be far from
 //     its origin, so it shouldn't be culled by its sequence's bounds.
+//     Also added Perf_Start, Perf_Stop and Perf_Add: renderers time parts of their scene and count
+//     what they drew for perf_log.
 #define REF_API_VERSION 21
 
 #define TF_SKY		(TF_SKYSIDE|TF_NOMIPMAP|TF_ALLOW_NEAREST)
@@ -374,6 +376,28 @@ typedef enum
 	PARM_TEX_FILTERING     = -0x10000,
 } ref_parm_e;
 
+// perf_log: parts of the 3D scene a renderer times, and what it counts
+typedef enum
+{
+	REF_PERF_WORLD = 0,   // the world and brush entities
+	REF_PERF_STUDIO,      // studio models, with the game's own model code
+	REF_PERF_STUDIO_SKIN, //   skinning, normals, chrome
+	REF_PERF_STUDIO_SUBMIT, //   handing meshes to the renderer's backend
+	REF_PERF_SPRITES,
+	REF_PERF_EFFECTS,     // the game's own triangles (HUD_DrawNormalTriangles, HUD_DrawTransparentTriangles)
+	REF_PERF_LIGHTS,
+	REF_PERF_PARTICLES,   // the engine's beams, particles and tracers
+	REF_PERF_PARTS
+} ref_perf_part_t;
+
+typedef enum
+{
+	REF_PERF_N_MODELS = 0, // studio models drawn
+	REF_PERF_N_MESHES,     // their meshes
+	REF_PERF_N_NEW_MESHES, // meshes built anew rather than updated
+	REF_PERF_COUNTERS
+} ref_perf_counter_t;
+
 typedef struct ref_api_s
 {
 	intptr_t (*EngineGetParm)( int parm, int arg );	// generic
@@ -538,6 +562,11 @@ typedef struct ref_api_s
 
 	// ragdolls
 	qboolean (*CL_StudioPose)( struct cl_entity_s *ent, const studiohdr_t *hdr, matrix3x4 *bones, int numbones );
+
+	// perf_log: Perf_Start is 0 when nothing is logged, and Perf_Stop then does nothing
+	double (*Perf_Start)( void );
+	void   (*Perf_Stop)( ref_perf_part_t part, double start );
+	void   (*Perf_Add)( ref_perf_counter_t counter, int amount );
 } ref_api_t;
 
 struct mip_s;

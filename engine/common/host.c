@@ -673,7 +673,9 @@ void Host_Frame( double time )
 	double perf = Perf_Start();
 	Host_InputFrame ();  // input frame
 	Perf_Stop( PERF_INPUT, perf );
+	perf = Perf_Start();
 	Host_ClientBegin (); // begin client
+	Perf_Stop( PERF_CLIENT_BEGIN, perf );
 	Host_GetCommands (); // dedicated in
 	perf = Perf_Start();
 	Host_ServerFrame (); // server frame

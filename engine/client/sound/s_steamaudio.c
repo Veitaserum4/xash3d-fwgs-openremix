@@ -36,6 +36,7 @@ Steam Audio is loaded at runtime: without libphonon the engine mixes as GoldSrc 
 #include "client.h"
 #include "library.h"
 #include "s_steamaudio.h"
+#include "perflog.h"
 
 #if XASH_STEAMAUDIO
 
@@ -88,6 +89,7 @@ static CVAR_DEFINE_AUTO( s_rt_occlusion, "1", FCVAR_ARCHIVE|FCVAR_FILTERABLE, "w
 static CVAR_DEFINE_AUTO( s_rt_quality, "1", FCVAR_ARCHIVE|FCVAR_FILTERABLE, "reflection quality: 0 low, 1 medium, 2 high" );
 static CVAR_DEFINE_AUTO( s_rt_reverb_gain, "1", FCVAR_ARCHIVE|FCVAR_FILTERABLE, "level of the ray-traced reverb" );
 static CVAR_DEFINE_AUTO( s_rt_reverb_lowcut, "25", FCVAR_ARCHIVE|FCVAR_FILTERABLE, "reverb high-pass in Hz, keeps gunfire from booming; 0 is off" );
+static CVAR_DEFINE_AUTO( s_rt_reverb_sources, "8", FCVAR_ARCHIVE|FCVAR_FILTERABLE, "most sounds with their own ray-traced reverb at once, the loudest win (each costs a convolution); 0 is no limit" );
 static CVAR_DEFINE_AUTO( s_rt_debug, "0", 0, "show what ray-traced audio is doing" );
 
 static struct
@@ -143,6 +145,8 @@ typedef struct
 	qboolean    ringing;   // its reverb still has a tail to play out after the sound stopped
 	int         tail_blocks; // blocks of tail played, bounded by the longest impulse response
 	uint        mixed_block; // the last block the channel itself was mixed in
+	int         last_gain;   // its loudness when it was last mixed, to rank its tail
+	qboolean    convolve;    // one of the loudest this block: its reverb is convolved
 	IPLDirectEffectParams direct_params;
 	IPLVector3  position;
 } rt_chan_t;
@@ -214,8 +218,10 @@ static struct
 	const model_t *world;
 	int            servercount;
 	IPLSimulator   sim;
-	IPLScene       scene;
+	IPLScene       scene;        // the top level: the world and brush entities, instanced
+	IPLScene       world_scene;  // the world's own, built once: moving a door rebuilds only the top level
 	IPLStaticMesh  world_mesh;
+	IPLInstancedMesh world_instance;
 	rt_bmodel_t    bmodels[MAX_MODELS]; // by submodel number, *N
 	rt_instance_t *instances;
 	int            num_instances;
@@ -1023,11 +1029,20 @@ static void RT_FreeMap( void )
 	}
 	memset( rt.bmodels, 0, sizeof( rt.bmodels ));
 
+	if( rt.world_instance )
+	{
+		rt.iplInstancedMeshRemove( rt.world_instance, rt.scene );
+		rt.iplInstancedMeshRelease( &rt.world_instance );
+	}
+
 	if( rt.world_mesh )
 	{
-		rt.iplStaticMeshRemove( rt.world_mesh, rt.scene );
+		rt.iplStaticMeshRemove( rt.world_mesh, rt.world_scene );
 		rt.iplStaticMeshRelease( &rt.world_mesh );
 	}
+
+	if( rt.world_scene )
+		rt.iplSceneRelease( &rt.world_scene );
 
 	if( rt.sim )
 		rt.iplSimulatorRelease( &rt.sim );
@@ -1062,7 +1077,25 @@ static qboolean RT_BuildMap( void )
 		return false;
 	}
 
-	RT_BuildMesh( cl.worldmodel, rt.scene, &rt.world_mesh );
+	// the world in a scene of its own, instanced: a door moving recommits the top level over
+	// a few instances, not the world's every triangle (tens of ms on the main thread)
+	rt.world_scene = RT_CreateScene();
+	if( !rt.world_scene )
+	{
+		Con_Printf( S_ERROR "Steam Audio: couldn't make the scene\n" );
+		return false;
+	}
+
+	if( RT_BuildMesh( cl.worldmodel, rt.world_scene, &rt.world_mesh ))
+	{
+		const vec3_t zero = { 0.0f, 0.0f, 0.0f };
+		IPLInstancedMeshSettings settings = { rt.world_scene, RT_EntityTransform( zero, zero ) };
+
+		rt.iplSceneCommit( rt.world_scene );
+		if( rt.iplInstancedMeshCreate( rt.scene, &settings, &rt.world_instance ) == IPL_STATUS_SUCCESS )
+			rt.iplInstancedMeshAdd( rt.world_instance, rt.scene );
+		else rt.world_instance = NULL;
+	}
 
 	for( int i = 0; i <= cl.nummodels && i < ARRAYSIZE( cl.models ); i++ )
 	{
@@ -1200,8 +1233,15 @@ void S_RT_Update( void )
 
 	RT_UpdateBrushEntities();
 	RT_UpdateSources();
+
+	double perf = Perf_Start();
 	RT_Commit();
+	Perf_Stop( PERF_SOUND_COMMIT, perf );
+
+	perf = Perf_Start();
 	RT_RunDirect();
+	Perf_Stop( PERF_SOUND_DIRECT, perf );
+
 	RT_PostSnapshot();
 
 	if( s_rt_debug.value )
@@ -1232,9 +1272,70 @@ void S_RT_Update( void )
 	}
 }
 
+typedef struct
+{
+	float priority;
+	int   index;
+} rt_rank_t;
+
+static int RT_CompareRank( const void *a, const void *b )
+{
+	const float pa = ((const rt_rank_t *)a )->priority, pb = ((const rt_rank_t *)b )->priority;
+
+	return ( pa < pb ) - ( pa > pb ); // loudest first
+}
+
+// each reverb convolution costs about as much as all the rest of a sound's mixing:
+// only the loudest sounds and tails get one, the others are heard dry
+static void RT_PickConvolved( void )
+{
+	const int limit = s_rt_reverb_sources.value > 0.0f ? (int)s_rt_reverb_sources.value : MAX_CHANNELS;
+	const int ir_size = S_RT_AtomicGet( &rt.refl_ir_size );
+	const float max_blocks = ir_size / S_RT_FRAME_SIZE + 2;
+	rt_rank_t ranks[MAX_CHANNELS];
+	int num_ranks = 0;
+
+	for( int i = 0; i < MAX_CHANNELS; i++ )
+	{
+		rt_chan_t *rc = rt.chans[i];
+
+		if( !rc )
+			continue;
+
+		rc->convolve = false;
+		if( !rc->in_sim )
+			continue;
+
+		const channel_t *ch = &snd.channels[i];
+		float priority;
+
+		if( i < snd.total_channels && ch->sfx && S_RT_ChannelMode( ch ) != S_RT_NONE )
+			priority = Q_max( ch->leftvol, ch->rightvol );
+		else if( rc->ringing )
+			priority = rc->last_gain * 0.5f * Q_max( 0.0f, 1.0f - rc->tail_blocks / max_blocks ); // fading out
+		else continue;
+
+		if( priority > 0.0f )
+		{
+			ranks[num_ranks].priority = priority;
+			ranks[num_ranks].index = i;
+			num_ranks++;
+		}
+	}
+
+	if( num_ranks > limit )
+		qsort( ranks, num_ranks, sizeof( *ranks ), RT_CompareRank );
+
+	for( int i = 0; i < num_ranks && i < limit; i++ )
+		rt.chans[ranks[i].index]->convolve = true;
+}
+
 void S_RT_BeginBlock( void )
 {
 	memset( rt.accum, 0, sizeof( rt.accum ));
+
+	if( s_rt_reflections.value )
+		RT_PickConvolved();
 }
 
 void S_RT_ProcessChannel( const channel_t *ch, s_rt_mode_t mode, const portable_samplepair_t *buf, int num_samples )
@@ -1297,11 +1398,12 @@ void S_RT_ProcessChannel( const channel_t *ch, s_rt_mode_t mode, const portable_
 	const int ir_size = S_RT_AtomicGet( &rt.refl_ir_size );
 
 	// the run going on when it was added may not have had it: wait for one that started after
-	if( !s_rt_reflections.value || !rc->in_sim || !ir_size || S_RT_AtomicGet( &rt.refl_runs ) < rc->added_run + 2 )
+	if( !s_rt_reflections.value || !rc->in_sim || !rc->convolve || !ir_size || S_RT_AtomicGet( &rt.refl_runs ) < rc->added_run + 2 )
 		return;
 
 	// the room hears the sound before the GoldSrc distance gain: its own paths fade it
 	const int gain = Q_max( ch->leftvol, ch->rightvol );
+	rc->last_gain = gain;
 	const float scale = gain > 0 ? Q_min( (float)ch->master_vol / gain, 8.0f ) : 0.0f;
 
 	for( int i = 0; i < num_samples; i++ )
@@ -1384,6 +1486,9 @@ static void RT_PlayTails( int ir_size )
 			rc->ringing = false;
 			continue;
 		}
+
+		if( !rc->convolve )
+			continue; // quieter tails than the loudest few: cut short
 
 		if( !cleared )
 		{
@@ -1503,6 +1608,7 @@ void S_RT_Init( void )
 	Cvar_RegisterVariable( &s_rt_quality );
 	Cvar_RegisterVariable( &s_rt_reverb_gain );
 	Cvar_RegisterVariable( &s_rt_reverb_lowcut );
+	Cvar_RegisterVariable( &s_rt_reverb_sources );
 	Cvar_RegisterVariable( &s_rt_debug );
 	Cmd_AddCommand( "s_rt_materials", RT_Materials_f, "print the acoustic material of each texture in the map" );
 
@@ -1588,8 +1694,13 @@ void S_RT_Shutdown( void )
 #endif // XASH_STEAMAUDIO
 
 // for perf_log
-void S_RT_Stats( int *sources, int *refl_ms )
+void S_RT_Stats( int *sources, int *refl_ms, int *reverbs )
 {
 	*sources = rt.loaded ? rt.snapshot.num_sources : 0;
 	*refl_ms = rt.loaded ? S_RT_AtomicGet( &rt.refl_time_us ) / 1000 : 0;
+	*reverbs = 0;
+
+	for( int i = 0; rt.loaded && i < MAX_CHANNELS; i++ )
+		if( rt.chans[i] && rt.chans[i]->convolve )
+			( *reverbs )++;
 }

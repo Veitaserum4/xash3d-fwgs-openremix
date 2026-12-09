@@ -555,48 +555,152 @@ R_StudioSubmitMeshToRemix
  * (remixapi_UpdateMeshVerticesEXT): the runtime refits it in place. A mesh whose counts or
  * material change is registered again
  */
-#define STUDIO_MESH_CACHE 4096
+#define STUDIO_MESH_CACHE  8192 // a power of two
+#define STUDIO_MESH_PROBES 32   // slots searched from a hash's own
+#define STUDIO_MESH_UNUSED 600  // frames a mesh may go undrawn before it's freed
 typedef struct
 {
 	uint64_t                hash;
 	remixapi_MeshHandle     mesh;
 	uint32_t                vertCount, indexCount;
 	remixapi_MaterialHandle material;
+	int                     lastFrame; // tr.framecount it was last drawn in
+	uint64_t                vertexHash; // of the vertices it has: the same again needs no update
 } studio_mesh_entry_t;
 static studio_mesh_entry_t s_studioMeshes[STUDIO_MESH_CACHE];
+static int s_studioMeshSweep;
 static float s_updatePositions[MAX_STUDIO_SCRATCH_VERTS * 3];
 static float s_updateNormals[MAX_STUDIO_SCRATCH_VERTS * 3];
 static float s_updateTexcoords[MAX_STUDIO_SCRATCH_VERTS * 2];
 
-static studio_mesh_entry_t *R_StudioMeshSlot( uint64_t hash )
+static uint32_t R_StudioMeshHome( uint64_t hash )
 {
-	return &s_studioMeshes[( hash ^ ( hash >> 29 )) & ( STUDIO_MESH_CACHE - 1 )];
+	hash ^= hash >> 33;
+	hash *= 0xff51afd7ed558ccdULL;
+	hash ^= hash >> 33;
+	return (uint32_t)hash & ( STUDIO_MESH_CACHE - 1 );
 }
 
+static studio_mesh_entry_t *R_StudioFindMesh( uint64_t hash )
+{
+	const uint32_t home = R_StudioMeshHome( hash );
+
+	for( int i = 0; i < STUDIO_MESH_PROBES; i++ )
+	{
+		studio_mesh_entry_t *e = &s_studioMeshes[( home + i ) & ( STUDIO_MESH_CACHE - 1 )];
+		if( e->hash == hash && e->mesh )
+			return e;
+	}
+	return NULL;
+}
+
+static void R_StudioFreeMesh( studio_mesh_entry_t *e )
+{
+	if( e->mesh && g_remix.DestroyMesh )
+		g_remix.DestroyMesh( e->mesh );
+	memset( e, 0, sizeof( *e ));
+}
+
+// The runtime frees everything with the level: only forget the handles
 void R_StudioClearMeshCache( void )
 {
 	memset( s_studioMeshes, 0, sizeof( s_studioMeshes ));
+	s_studioMeshSweep = 0;
+}
+
+/*
+ * Each mesh is an entity's own: once the entity is gone (a corpse removed, a player's weapon
+ * changed) nothing draws it again. A few slots a frame are checked and long-unused meshes freed
+ */
+static void R_StudioSweepMeshes( void )
+{
+	static int lastFrame = -1;
+
+	if( lastFrame == tr.framecount )
+		return;
+	lastFrame = tr.framecount;
+
+	for( int i = 0; i < 32; i++ )
+	{
+		studio_mesh_entry_t *e = &s_studioMeshes[s_studioMeshSweep];
+		s_studioMeshSweep = ( s_studioMeshSweep + 1 ) & ( STUDIO_MESH_CACHE - 1 );
+
+		if( e->mesh && tr.framecount - e->lastFrame > STUDIO_MESH_UNUSED )
+			R_StudioFreeMesh( e );
+	}
+}
+
+// of the scratch vertices: a model lying still (a shell, a corpse) gives the same every frame
+static uint64_t R_StudioVertexHash( uint32_t vertCount )
+{
+	const uint32_t *words = (const uint32_t *)g_scratchVerts;
+	const size_t count = vertCount * sizeof( *g_scratchVerts ) / sizeof( *words );
+	uint64_t h = 0x9e3779b97f4a7c15ULL ^ vertCount;
+
+	for( size_t i = 0; i < count; i++ )
+		h = ( h ^ words[i] ) * 0x100000001b3ULL;
+	return h ^ ( h >> 32 );
 }
 
 static void R_StudioRememberMesh( uint64_t hash, remixapi_MeshHandle mesh, uint32_t vertCount, uint32_t indexCount, remixapi_MaterialHandle material )
 {
-	studio_mesh_entry_t *e = R_StudioMeshSlot( hash );
+	studio_mesh_entry_t *e = R_StudioFindMesh( hash );
+
+	if( e )
+	{
+		// registered again (its counts or material changed): the old one is never drawn again
+		if( e->mesh != mesh && g_remix.DestroyMesh )
+			g_remix.DestroyMesh( e->mesh );
+	}
+	else
+	{
+		// a free slot near its own, or the one drawn longest ago; never one drawn this frame
+		const uint32_t home = R_StudioMeshHome( hash );
+
+		for( int i = 0; i < STUDIO_MESH_PROBES; i++ )
+		{
+			studio_mesh_entry_t *slot = &s_studioMeshes[( home + i ) & ( STUDIO_MESH_CACHE - 1 )];
+
+			if( !slot->mesh )
+			{
+				e = slot;
+				break;
+			}
+			if( slot->lastFrame < tr.framecount - 1 && ( !e || slot->lastFrame < e->lastFrame ))
+				e = slot;
+		}
+
+		if( !e )
+			return; // all in use: drawn without being kept, as before
+		if( e->mesh )
+			R_StudioFreeMesh( e );
+	}
+
 	e->hash       = hash;
 	e->mesh       = mesh;
 	e->vertCount  = vertCount;
 	e->indexCount = indexCount;
 	e->material   = material;
+	e->lastFrame  = tr.framecount;
+	e->vertexHash = R_StudioVertexHash( vertCount );
 }
 
 // The registered mesh, refreshed with this frame's vertices, or NULL to register it again
 static remixapi_MeshHandle R_StudioUpdateMesh( uint64_t hash, uint32_t vertCount, uint32_t indexCount, remixapi_MaterialHandle material )
 {
+	R_StudioSweepMeshes();
+
 	if( !g_remixExt.UpdateMeshVertices || vertCount > MAX_STUDIO_SCRATCH_VERTS )
 		return NULL;
 
-	studio_mesh_entry_t *e = R_StudioMeshSlot( hash );
-	if( e->hash != hash || !e->mesh || e->vertCount != vertCount || e->indexCount != indexCount || e->material != material )
+	studio_mesh_entry_t *e = R_StudioFindMesh( hash );
+	if( !e || e->vertCount != vertCount || e->indexCount != indexCount || e->material != material )
 		return NULL;
+	e->lastFrame = tr.framecount;
+
+	const uint64_t vertexHash = R_StudioVertexHash( vertCount );
+	if( vertexHash == e->vertexHash )
+		return e->mesh; // not moved since: drawn as it is
 
 	for( uint32_t i = 0; i < vertCount; i++ )
 	{
@@ -615,9 +719,10 @@ static remixapi_MeshHandle R_StudioUpdateMesh( uint64_t hash, uint32_t vertCount
 	update.texcoords   = s_updateTexcoords;
 	if( g_remixExt.UpdateMeshVertices( e->mesh, 1, &update ) != REMIXAPI_ERROR_CODE_SUCCESS )
 	{
-		e->hash = 0; // gone (a new level, a freed mesh): registered again
+		memset( e, 0, sizeof( *e )); // gone (a new level, a freed mesh): registered again
 		return NULL;
 	}
+	e->vertexHash = vertexHash;
 	return e->mesh;
 }
 
@@ -782,6 +887,13 @@ static void R_StudioSubmitMeshToRemix( int bodypartIdx, int submodelIdx, int mes
 	// The model is part of the identity: a player's weapon (p_*.mdl) is drawn for the same
 	// entity, and equal mesh indices would otherwise give two instances one id per frame.
 	uint64_t geomHash = R_StudioMakeGeometryHash( entIndex, bodypartIdx, submodelIdx, meshIdx ) ^ ( ( modHash << 1 ) | ( modHash >> 63 ) );
+	// and the model actually drawn: a player is drawn through models/player.mdl with its own
+	// model's header (and the local player's body twice, from two models), which share indices
+	if( m_pStudioHeader && RI.currentmodel && Q_strcmp( m_pStudioHeader->name, RI.currentmodel->name ))
+	{
+		const uint64_t drawn = R_StudioMakeReplacementHash( m_pStudioHeader->name, 0, 0, 0 );
+		geomHash ^= ( drawn << 7 ) | ( drawn >> 57 );
+	}
 	if( !geomHash )
 		geomHash = 1ULL;
 
@@ -793,13 +905,19 @@ static void R_StudioSubmitMeshToRemix( int bodypartIdx, int submodelIdx, int mes
 	meshInfo.surfaces_values = &surface;
 	meshInfo.surfaces_count  = 1;
 
+	double perf = gEngfuncs.Perf_Start();
 	remixapi_MeshHandle meshHandle = R_StudioUpdateMesh( geomHash, vertCount, indexCount, surface.material );
 	if( !meshHandle )
 	{
+		gEngfuncs.Perf_Add( REF_PERF_N_NEW_MESHES, 1 );
 		if( !g_remix.CreateMeshBatched || g_remix.CreateMeshBatched( &meshInfo, &meshHandle ) != REMIXAPI_ERROR_CODE_SUCCESS )
+		{
+			gEngfuncs.Perf_Stop( REF_PERF_STUDIO_SUBMIT, perf );
 			return;
+		}
 		R_StudioRememberMesh( geomHash, meshHandle, vertCount, indexCount, surface.material );
 	}
+	gEngfuncs.Perf_Stop( REF_PERF_STUDIO_SUBMIT, perf );
 
 	// Configure Instance Category Flags
 	remixapi_InstanceCategoryFlags categoryFlags = REMIXAPI_INSTANCE_CATEGORY_BIT_SMOOTH_NORMALS;
@@ -863,7 +981,9 @@ static void R_StudioSubmitMeshToRemix( int bodypartIdx, int submodelIdx, int mes
 	instanceInfo.doubleSided   = 1;
 	if( g_remix.DrawInstance )
 	{
+		perf = gEngfuncs.Perf_Start();
 		remixapi_ErrorCode err = g_remix.DrawInstance( &instanceInfo );
+		gEngfuncs.Perf_Stop( REF_PERF_STUDIO_SUBMIT, perf );
 		if( err != REMIXAPI_ERROR_CODE_SUCCESS )
 		{
 			static int s_studioDrawErrors = 0;
@@ -965,6 +1085,8 @@ static void R_StudioDrawPoints( void )
 	if( RI.currententity && gEngfuncs.CL_StudioPose( RI.currententity, m_pStudioHeader, g_studio.bonestransform, m_pStudioHeader->numbones ))
 		memcpy( g_studio.lighttransform, g_studio.bonestransform, sizeof( matrix3x4 ) * m_pStudioHeader->numbones );
 
+	double perf = gEngfuncs.Perf_Start();
+
 	// CPU Software Skinning: evaluate deformed vertex positions
 	for( int i = 0; i < m_pSubModel->numverts; i++ )
 	{
@@ -977,6 +1099,8 @@ static void R_StudioDrawPoints( void )
 	mstudiomesh_t *pmesh = (mstudiomesh_t *)((byte *)m_pStudioHeader + m_pSubModel->meshindex);
 
 	R_StudioSetupChrome( ptexture, pskinref, pmesh );
+	gEngfuncs.Perf_Stop( REF_PERF_STUDIO_SKIN, perf );
+	gEngfuncs.Perf_Add( REF_PERF_N_MESHES, m_pSubModel->nummesh );
 
 	int bodypartIdx = (int)( m_pBodyPart - (mstudiobodyparts_t *)((byte *)m_pStudioHeader + m_pStudioHeader->bodypartindex) );
 	int submodelIdx = (int)( m_pSubModel - (mstudiomodel_t *)((byte *)m_pStudioHeader + m_pBodyPart->modelindex) );
@@ -1607,6 +1731,7 @@ void R_DrawStudioModel( cl_entity_t *e )
 	R_StudioSetupTimings();
 	RI.currententity = e;
 	RI.currentmodel  = e->model;
+	gEngfuncs.Perf_Add( REF_PERF_N_MODELS, 1 );
 
 	if( e->player )
 	{

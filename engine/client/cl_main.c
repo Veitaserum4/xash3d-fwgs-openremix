@@ -4037,10 +4037,10 @@ void Host_ClientBegin( void )
 static void CL_PerfCounters( void )
 {
 	static size_t last_in, last_out;
-	int bodies, awake, moving, sources, refl_ms, players = 0;
+	int bodies, awake, moving, sources, refl_ms, reverbs, players = 0;
 
 	CL_Physics_Counts( &bodies, &awake );
-	S_RT_Stats( &sources, &refl_ms );
+	S_RT_Stats( &sources, &refl_ms, &reverbs );
 
 	for( int i = 0; i < cl.maxclients && i < MAX_CLIENTS; i++ )
 		if( cl.players[i].name[0] )
@@ -4057,6 +4057,7 @@ static void CL_PerfCounters( void )
 	Perf_Count( PERF_N_CHANNELS, S_PlayingChannels( ));
 	Perf_Count( PERF_N_RT_SOURCES, sources );
 	Perf_Count( PERF_N_RT_REFL_MS, refl_ms );
+	Perf_Count( PERF_N_RT_REVERBS, reverbs );
 	Perf_Count( PERF_N_NET_IN, last_in && cls.netchan.total_received >= last_in ? (int)( cls.netchan.total_received - last_in ) : 0 );
 	Perf_Count( PERF_N_NET_OUT, last_out && cls.netchan.total_sended >= last_out ? (int)( cls.netchan.total_sended - last_out ) : 0 );
 	Perf_Count( PERF_N_PLAYERS, players );
