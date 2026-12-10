@@ -1,6 +1,6 @@
 # Xash3D FWGS + OpenRemix
 
-This fork adds `ref_openremix`, a path-traced renderer for Half-Life built on [OpenRemix](https://github.com/Veitaserum4/OpenRemix-J). The engine is unchanged from upstream Xash3D FWGS; the fork adds the renderer (`ref/openremix`), a **Ray tracing** options page in the game menu, ray-traced audio through [Steam Audio](https://github.com/ValveSoftware/steam-audio), and physics for debris, gibs and ragdolls through [Box3D](https://github.com/erincatto/box3d).
+This fork adds `ref_openremix`, a path-traced renderer for Half-Life built on [OpenRemix](https://github.com/OpenRenderCollective/OpenRemix). The engine is unchanged from upstream Xash3D FWGS; the fork adds the renderer (`ref/openremix`), a **Ray tracing** options page in the game menu, ray-traced audio through [Steam Audio](https://github.com/ValveSoftware/steam-audio), and physics for debris, gibs and ragdolls through [Box3D](https://github.com/erincatto/box3d).
 
 > This project uses AI-generated code.
 

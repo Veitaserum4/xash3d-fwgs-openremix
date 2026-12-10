@@ -15,8 +15,8 @@ on:
   workflow_dispatch:
 
 env:
-  OPENREMIX_REPO: Veitaserum4/OpenRemix-J
-  OPENREMIX_REF: beb25b77906291f4cbc132f2345c350842c2221a # xashopenremix: upstream main with the fixes in PRs (text input, G-buffer back faces)
+  OPENREMIX_REPO: OpenRenderCollective/OpenRemix
+  OPENREMIX_REF: 82e6236ffd15fd04eb94934234fb557a7b12c514 # upstream main, 9 Dec 2026
   HLSDK_REPO: FWGS/hlsdk-portable
   HLSDK_MASTER_REF: b562490665c48d273f352d62228577cd003c4d92
   HLSDK_BSHIFT_REF: d071f318e6271168efc330c8186f4e8bd5222418
